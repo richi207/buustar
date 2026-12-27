@@ -10,10 +10,22 @@ function gl(w,h){if(g&&!g.isContextLost()&&tw===w)return;g=c.getContext('webgl',
   g.linkProgram(prog);g.useProgram(prog);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   const l=g.getAttribLocation(prog,'p');g.enableVertexAttribArray(l);g.vertexAttribPointer(l,2,g.FLOAT,false,0,0);g.bindTexture(g.TEXTURE_2D,g.createTexture());
   for(const [a,b] of [[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(g.TEXTURE_2D,a,b);}
-const HINT=(x=>x?+x[1]:'interactive')(/[?&]hint=([\d.]+)/.exec(location.search)),ZIEL=.05,STAU=.2; // Sekunden Vorrat vor der Tonuhr
-function tonAn(){if(!ctx){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ctx=new A({sampleRate:44100,latencyHint:HINT});gain=ctx.createGain();gain.gain.value=.9;gain.connect(ctx.destination);
+/* Kurzer Tonweg: latencyHint 0 und die eigene Rate der Box (jede Umrechnung kostet dort laufend Ton). Verliert ein Geraet
+   trotzdem Ton, wechselt tonPruefen() auf den sicheren Weg und merkt sich das. ?hint=/?rate= nur zum Messen. */
+const FRAGE=n=>(x=>x?+x[1]:null)(new RegExp('[?&]'+n+'=([\\d.]+)').exec(location.search)),ZIEL=.05,STAU=.2; // Sekunden Vorrat vor der Tonuhr
+let R=44100,sicherTon=false;try{sicherTon=localStorage.getItem('buuTon')==='sicher';}catch(e){}
+function tonAn(){if(!ctx){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const h=FRAGE('hint'),o={latencyHint:h!==null?h:sicherTon?'interactive':0};if(FRAGE('rate'))o.sampleRate=FRAGE('rate');ctx=new A(o);R=ctx.sampleRate;gain=ctx.createGain();gain.gain.value=.9;gain.connect(ctx.destination);
   // Chromium legt den Ausgang nach 30 s voelliger Stille schlafen. Beim Aufwachen (Bluetooth!) staut sich der Ton. Ein unhoerbar kleiner Wert haelt ihn wach.
   if(ctx.createConstantSource){const w=ctx.createConstantSource();w.offset.value=2e-5;w.connect(ctx.destination);w.start();}}if(ctx.state!=='running')ctx.resume().catch(()=>{});}
+/* Ein einziger, dauernd laufender Ringpuffer statt 50 Tonstuecken je Sekunde: jedes neue Tonstueck kostete auf der Box ab und zu 8 ms Ton.
+   Vor der Schreibstelle steht immer eine halbe Sekunde Stille, damit bei einem Stocken nichts Altes nachklingt. */
+let ring=null,ringGeht=false;const TL=new Float32Array(8192),TR=new Float32Array(8192);
+/* Manche Browser kopieren den Puffer beim Start; dort bleibt es bei einzelnen Tonstuecken */
+(async()=>{const O=window.OfflineAudioContext;if(!O)return;const o=new O(1,1280,44100),b=o.createBuffer(1,1280,44100),q=o.createBufferSource();q.buffer=b;q.loop=true;q.connect(o.destination);q.start(0);
+  o.suspend(640/44100).then(()=>{b.getChannelData(0).fill(1);o.resume();});const e=await o.startRendering();ringGeht=e.getChannelData(0)[1200]>.5;})().catch(()=>{});
+function ringAn(){const L=R*2,b=ctx.createBuffer(2,L,R),q=ctx.createBufferSource(),s0=Math.ceil(ctx.currentTime*R)+Math.round(R*.02);q.buffer=b;q.loop=true;q.connect(gain);q.start(s0/R);ring={ctx,s0,L,l:b.getChannelData(0),r:b.getChannelData(1)};}
+const ringTeil=(p,n,f)=>{let i=((p-ring.s0)%ring.L+ring.L)%ring.L,o=0;while(n>0){const m=Math.min(n,ring.L-i);f(i,m,o);o+=m;n-=m;i=0;}};
+const ringLeer=(p,n)=>ringTeil(p,Math.min(n,ring.L),(i,m)=>{ring.l.fill(0,i,i+m);ring.r.fill(0,i,i+m);});
 class Amiga{
   constructor(){this.laeuft=false;this.schnell=false;this.raf=0;this.df=[null,null];this.neu=()=>{};this.vor=0;this.fertig=()=>{};this.probe=new Float32Array(4096);this.rest=0;this.letzt=0;this.pos=0;this.wartet=[];this.versatz=[];this.ut=-1;this.un=0;this.front=0;this.nr=0;this.stat={b:0,last:0,leer:0,t:0};}
   /* kick: Uint8Array oder null (AROS). stand: gepacktes Abbild oder null */
@@ -39,17 +51,23 @@ class Amiga{
      Liefert false, solange die Uhr laenger als 0,45 s steht. */
   uhr(t){const n=performance.now()/1000;if(t!==this.ut){this.ut=t;this.un=n;}if(n-this.un>.45){this.versatz=[];return false;}
     const v=this.versatz,d=t-n;while(v.length&&v[v.length-1][1]<=d)v.pop();v.push([n,d]);while(n-v[0][0]>1.5)v.shift();this.front=v[0][1]+n;return true;}
-  weg(ab){for(const [x,t] of this.wartet)if(t>=ab)try{x.stop();x.disconnect();}catch(e){}this.wartet=[];if(!ab)this.pos=0;}
+  weg(ab){if(ring&&ring.ctx===ctx)ringLeer(ab?Math.round(ab*R):0,ring.L);for(const [x,t] of this.wartet)if(t>=ab)try{x.stop();x.disconnect();}catch(e){}this.wartet=[];if(!ab)this.pos=0;}
+  /* Bleibt die Tonuhr im kurzen Weg stetig zurueck (mehr als 1,5 % in 20 s, zweimal nacheinander), verliert das Geraet Ton: sicherer Weg */
+  tonPruefen(){if(sicherTon||FRAGE('hint')!==null)return;const n=performance.now()/1000,d=this.front-n,a=this.pruef;if(!a||a.ctx!==ctx||n-a.zuletzt>1){this.pruef={ctx,t:n,d,zuletzt:n,schlecht:0};return;}a.zuletzt=n;if(n-a.t<20)return;
+    a.schlecht=a.d-d>.3?a.schlecht+1:0;a.t=n;a.d=d;if(a.schlecht>1){sicherTon=true;try{localStorage.setItem('buuTon','sicher');}catch(e){}this.weg(0);this.versatz=[];const alt=ctx;ctx=null;ring=null;alt.close().catch(()=>{});tonAn();}}
   /* Fortlaufend auf 882 Werte je Bild umrechnen; Tempo folgt sanft dem Fuellstand, damit nichts knackst. */
-  ton(){const M=this.M,n=M._bu_tonlen();if(!n||!ctx||ctx.state!=='running')return;const jetzt=Math.ceil(ctx.currentTime*44100);
+  ton(){const M=this.M,n=M._bu_tonlen();if(!n||!ctx||ctx.state!=='running')return;const jetzt=Math.ceil(ctx.currentTime*R);
     if(!this.uhr(ctx.currentTime)){this.weg(0);return;} // Tonuhr steht (Ausgang wacht erst auf): nichts anstauen
-    const front=Math.ceil(this.front*44100);
-    if(this.pos<jetzt+220||this.pos<front-2205){if(this.pos)this.stat.leer++;this.weg(0);this.pos=front+Math.round(ZIEL*44100);this.rest=0;}
-    else if(this.pos>front+STAU*44100){this.stat.stau=(this.stat.stau|0)+1;this.weg(jetzt/44100+.03);this.pos=front+Math.round(ZIEL*44100);this.rest=0;}
-    const voll=(this.pos-front)/44100,ziel=ZIEL,schritt=n/882*(1+Math.max(-.006,Math.min(.006,(voll-ziel)*.08))),p=M._bu_ton()>>1,H=M.HEAP16;
-    const b=ctx.createBuffer(2,Math.floor((n-this.rest)/schritt)+1,44100),l=b.getChannelData(0),r=b.getChannelData(1);let x=this.rest,k=0;const vl=this.vl||0,vr=this.vr||0;
-    for(;x<n;x+=schritt,k++){const i=x|0,f=x-i,a=i?H[p+2*i-2]:vl,b2=i?H[p+2*i-1]:vr;l[k]=(a+(H[p+2*i]-a)*f)/32768;r[k]=(b2+(H[p+2*i+1]-b2)*f)/32768;}
-    this.rest=x-n;this.vl=H[p+2*n-2];this.vr=H[p+2*n-1];const q=ctx.createBufferSource();q.buffer=b;q.connect(gain);q.start(this.pos/44100);if(window.tonMess)tonMess(l,this.pos/44100-this.front,ctx.outputLatency||0);this.wartet.push([q,this.pos/44100]);if(this.wartet.length>40)this.wartet.splice(0,20);this.pos+=k;}
+    const front=Math.ceil(this.front*R);
+    if(this.pos<jetzt+R*.005||this.pos<front-R*.05){if(this.pos)this.stat.leer++;this.weg(0);this.pos=front+Math.round(ZIEL*R);this.rest=0;}
+    else if(this.pos>front+STAU*R){this.stat.stau=(this.stat.stau|0)+1;this.weg(jetzt/R+.03);this.pos=front+Math.round(ZIEL*R);this.rest=0;}
+    const voll=(this.pos-front)/R,ziel=ZIEL,schritt=n/(R/50)*(1+Math.max(-.006,Math.min(.006,(voll-ziel)*.08))),p=M._bu_ton()>>1,H=M.HEAP16;
+    let x=this.rest,k=0;const vl=this.vl||0,vr=this.vr||0;
+    for(;x<n&&k<8192;x+=schritt,k++){const i=x|0,f=x-i,a=i?H[p+2*i-2]:vl,b=i?H[p+2*i-1]:vr;TL[k]=(a+(H[p+2*i]-a)*f)/32768;TR[k]=(b+(H[p+2*i+1]-b)*f)/32768;}
+    this.rest=x-n;this.vl=H[p+2*n-2];this.vr=H[p+2*n-1];if(!k)return;const tl=TL.subarray(0,k),tr=TR.subarray(0,k);
+    if(ringGeht){if(!ring||ring.ctx!==ctx)ringAn();ringTeil(this.pos,k,(i,m,o)=>{ring.l.set(tl.subarray(o,o+m),i);ring.r.set(tr.subarray(o,o+m),i);});ringLeer(this.pos+k,R/2);}
+    else{const b=ctx.createBuffer(2,k,R),q=ctx.createBufferSource();b.getChannelData(0).set(tl);b.getChannelData(1).set(tr);q.buffer=b;q.connect(gain);q.start((this.pos-.001)/R); /* knapp vor dem Wert, sonst rundet der Browser manchmal daneben */this.wartet.push([q,this.pos/R]);if(this.wartet.length>40)this.wartet.splice(0,20);}
+    if(window.tonMess)tonMess(tl,this.pos/R-this.front,ctx.outputLatency||0);this.tonPruefen();this.pos+=k;}
   los(){if(this.laeuft)return;this.laeuft=true;this.soll=performance.now();this.weg(0);this.versatz=[];this.ut=-1;tonAn();this.stat.t=performance.now();
     const tick=()=>{if(!this.laeuft)return;this.raf=requestAnimationFrame(tick);const a=performance.now();let z=0;
       if(this.schnell){do{this.neu();this.M._bu_bild();z++;if(this.vor&&!--this.vor){this.schnell=false;this.fertig();break;}}while(performance.now()-a<13);this.soll=a;this.pos=0;}
@@ -61,5 +79,5 @@ class Amiga{
 }
 window.Amiga=Amiga;window.tonAn=tonAn;
 /* Fuer die Messung: wie viel Ton liegt noch in der Schlange, wie weit hinkt die Tonuhr */
-window.tonStand=A=>ctx?{voll:A&&A.pos?A.pos/44100-A.front:0,uhr:ctx.currentTime,aus:ctx.outputLatency||0,basis:ctx.baseLatency||0,st:ctx.state,luecken:(x=>x?(x.underrunEvents!==undefined?x.underrunEvents:x.fallbackFramesEvents):'?')(ctx.playbackStats||ctx.playoutStats)}:{};
+window.tonStand=A=>ctx?{voll:A&&A.pos?A.pos/R-A.front:0,uhr:ctx.currentTime,aus:ctx.outputLatency||0,basis:ctx.baseLatency||0,st:ctx.state+(ringGeht?'/ring':'/stueck')+(sicherTon?'/sicher':'')+'@'+R,luecken:(x=>x?(x.underrunEvents!==undefined?x.underrunEvents:x.fallbackFramesEvents):'?')(ctx.playbackStats||ctx.playoutStats)}:{};
 })();

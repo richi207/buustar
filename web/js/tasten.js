@@ -1,7 +1,7 @@
 /* Tasten der Fernbedienung, Tastatur und Gamepads -> Plaetze ("ok", "up", "7" ...) -> Aktionen im Spiel. */
 (function(){'use strict';
-const FEST={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok',MediaPlayPause:'play',MediaPlay:'play',MediaPause:'play',MediaFastForward:'ff',MediaRewind:'rw',MediaTrackNext:'next',MediaTrackPrevious:'prev',ChannelUp:'chup',ChannelDown:'chdown',Escape:'esc',Pause:'play',Play:'play'};
-const CODE={37:'left',38:'up',39:'right',40:'down',13:'ok',179:'play',19:'play',250:'play',415:'play',10252:'play',27:'esc',228:'ff',227:'rw'};
+const FEST={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok',MediaPlayPause:'play',MediaPlay:'play',MediaPause:'play',MediaFastForward:'ff',MediaRewind:'rw',MediaTrackNext:'next',MediaTrackPrevious:'prev',ChannelUp:'chup',ChannelDown:'chdown',Escape:'esc',BrowserBack:'esc',GoBack:'esc',Back:'esc',Pause:'play',Play:'play'};
+const CODE={37:'left',38:'up',39:'right',40:'down',13:'ok',179:'play',19:'play',250:'play',415:'play',10252:'play',27:'esc',4:'esc',461:'esc',10009:'esc',228:'ff',227:'rw'};
 /* Echte Tastatur: Position -> Amiga-Taste */
 const AMI={};'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach((c,i)=>AMI['Key'+c]=[0x20,0x35,0x33,0x22,0x12,0x23,0x24,0x25,0x17,0x26,0x27,0x28,0x37,0x36,0x18,0x19,0x10,0x13,0x21,0x14,0x16,0x34,0x11,0x32,0x15,0x31][i]);
 for(let i=0;i<10;i++){AMI['Digit'+i]=i||10;AMI['F'+(i+1)]=0x50+i;AMI['Numpad'+i]=[15,0x1d,0x1e,0x1f,0x2d,0x2e,0x2f,0x3d,0x3e,0x3f][i];}
@@ -9,9 +9,11 @@ Object.assign(AMI,{Space:0x40,Backspace:0x41,Tab:0x42,NumpadEnter:0x43,Enter:0x4
 const platzVon=e=>{if(FEST[e.key])return FEST[e.key];if(/^[0-9]$/.test(e.key))return e.key;if(!e.code&&CODE[e.keyCode])return CODE[e.keyCode];
   if(e.code)return null;return e.keyCode?'k'+e.keyCode:null;};
 const GP=['a','b','x','y','l1','r1','l2','r2','sel','start','l3','r3','up','down','left','right'].map((n,i)=>i<12?'g'+n:n);
-const an=new Map();let hoerer=()=>{},wieder=0,wPlatz=null;
-function druck(p,quelle,ein){let s=an.get(p);if(ein){if(!s)an.set(p,s=new Set());if(s.has(quelle))return;s.add(quelle);if(s.size===1){clearTimeout(wieder);wPlatz=p;if(/^(up|down|left|right)$/.test(p))wieder=setTimeout(function w(){if(wPlatz===p&&an.has(p)){hoerer(p,true,true);wieder=setTimeout(w,130);}},450);hoerer(p,true,false);}}
-  else if(s&&s.delete(quelle)&&!s.size){an.delete(p);if(wPlatz===p)clearTimeout(wieder);hoerer(p,false,false);}}
+const an=new Map();const letzter=new Map();let hoerer=()=>{};
+/* Ein Schritt je Druck, keine Wiederholung: ▲▼ gelten auf manchen Fernbedienungen ueber 1 s als gehalten. Dritter Wert an den
+   Hoerer: derselbe Druck kam eben schon ueber einen anderen Weg (Taste und Gamepad). */
+function druck(p,quelle,ein){let s=an.get(p);if(ein){if(!s)an.set(p,s=new Set());if(s.has(quelle))return;s.add(quelle);if(s.size===1){const n=performance.now(),v=letzter.get(p);letzter.set(p,[n,quelle]);hoerer(p,true,!!v&&v[1]!==quelle&&n-v[0]<220);}}
+  else if(s&&s.delete(quelle)&&!s.size){an.delete(p);hoerer(p,false,false);}}
 const los=()=>{for(const p of [...an.keys()])for(const q of [...an.get(p)])druck(p,q,false);};
 addEventListener('blur',los);document.addEventListener('visibilitychange',()=>{if(document.hidden)los();});
 let vorGp=[];
@@ -44,7 +46,7 @@ class Steuerung{
     if(!b.l){ein?this.start(b.k):this.stopp(b.k);return;}
     if(ein){const o={da:false};o.t=setTimeout(()=>{o.da=true;this.start(b.l);},LANG_MS);this.lang.set(p,o);}
     else{const o=this.lang.get(p);if(!o)return;this.lang.delete(p);clearTimeout(o.t);o.da?this.stopp(b.l):this.tippen(b.k);}}
-  alleLos(){for(const o of this.lang.values())clearTimeout(o.t);this.lang.clear();for(const [a] of this.akt)if(a[0]==='t')this.M._bu_taste(parseInt(a.slice(2),16),0);this.akt.clear();this.M._bu_joy(0,0);this.M._bu_maus(0,0,0,0);}
+  alleLos(){this.fest=0;for(const o of this.lang.values())clearTimeout(o.t);this.lang.clear();for(const [a] of this.akt)if(a[0]==='t')this.M._bu_taste(parseInt(a.slice(2),16),0);this.akt.clear();this.M._bu_joy(0,0);this.M._bu_maus(0,0,0,0);}
   bild(){this.n++;let r=this.fest,f1=0,f2=0;
     for(const [a,x] of this.akt){if(x.aus&&this.n-x.seit>MINDEST){this.akt.delete(a);if(a[0]==='t')this.M._bu_taste(parseInt(a.slice(2),16),0);continue;}
       if(x.pause){x.pause--;x.seit=this.n;continue;} // neuer Druck waehrend der Mindestzeit: kurz loslassen
