@@ -1,3 +1,4 @@
+/* Modified by Bruuxer for Buustar, December 2026: wider overscan picture. GNU GPL 2. */
 /*
  * Data used for communication between custom.c and drawing.c.
  * 

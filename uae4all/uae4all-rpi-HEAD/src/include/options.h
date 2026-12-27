@@ -1,4 +1,4 @@
-/* Modified by Bruuxer for Buustar, December 2026: picture height 256. GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: picture height 256, width 352. GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
