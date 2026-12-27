@@ -33,16 +33,17 @@ class Amiga{
     if(stand){Abbild.auspacken(await Zip.entgz(stand),M.HEAPU8);}
     else if(kick){M.FS.writeFile('/kick.rom',kick);const g=speicher==='1m';M._bu_chip(g?1024:512);M._bu_speicher(g?1024:512);M._bu_start(0,0);}
     else Abbild.auspacken(await Zip.entgz(await hol('kern/aros.abb?v='+KERN)),M.HEAPU8);
-    this.w=M._bu_breite();this.h=M._bu_hoehe();gl(this.w,this.h);return this;}
+    this.w=M._bu_breite();this.voll=M._bu_hoehe();this.h=M._bu_sicht();gl(this.w,this.h);return this;}
   diskette(lw,daten,wer){const M=this.M,n='/d'+(++this.nr)+'.adf';M.FS.writeFile(n,daten);const p=M.stringToNewUTF8(n);M._bu_disk(lw,p);M._free(p);this.df[lw]=wer;
     this.alt=(this.alt||[]);this.alt.push(n);if(this.alt.length>4)try{M.FS.unlink(this.alt.shift());}catch(e){}}
   beschrieben(lw){const M=this.M;if(!M._bu_diskinfo(lw,1)||M._bu_diskinfo(lw,3))return null;const p=M._bu_diskmem(lw),n=M._bu_diskinfo(lw,0);if(!p||!n)return null;M._bu_diskinfo(lw,2);return M.HEAPU8.slice(p,p+n);}
   async einfrieren(){return Zip.gz(Abbild.packen(this.M.HEAPU8));}
-  passen(art,unten=0){const W=innerWidth,H=innerHeight-unten,z=this.zeilen=art==='gross'?204:this.h;let w=H*4/3,h=H;if(art==='breit')w=Math.min(W,H*16/9);if(w>W){h=h*W/w;w=W;}
+  /* Mehr als 256 Zeilen (Overscan): Bild etwas schmaler, damit die Pixel gleich bleiben */
+  passen(art,unten=0){this.wie=[art,unten];this.h=this.M._bu_sicht();const W=innerWidth,H=innerHeight-unten,z=this.zeilen=art==='gross'?204:this.h,m=art==='gross'?1:256/this.h;let w=H*4/3*m,h=H;if(art==='breit')w=Math.min(W,H*16/9);if(w>W){h=h*W/w;w=W;}
     const d=devicePixelRatio||1;c.style.width=w+'px';c.style.height=h+'px';c.style.top=H/2+'px';c.width=Math.round(w*d);c.height=Math.round(h*d);g.viewport(0,0,c.width,c.height);this.tb=0;this.malen();}
-  /* Aktuelles Bild: 320x256, bei hoher Aufloesung 640 breit, bei Zeilensprung 512 hoch */
-  inhalt(){const M=this.M,f=M._bu_fein();return f?{p:f>>1,w:640,h:M._bu_feinhoehe()}:{p:M._bu_pixel()>>1,w:this.w,h:this.h};}
-  malen(){const i=this.inhalt();if(this.tb!==i.w||this.th!==i.h){this.tb=i.w;this.th=i.h;const u=n=>g.getUniformLocation(prog,n),z=this.zeilen||this.h;
+  /* Aktueller Ausschnitt: 320 breit, meist 256 Zeilen, bei hoher Aufloesung 640 breit, bei Zeilensprung 512 hoch */
+  inhalt(){const M=this.M,f=M._bu_fein(),o=M._bu_oben(),h=M._bu_sicht();if(!f)return {p:(M._bu_pixel()>>1)+o*this.w,w:this.w,h};const k=M._bu_feinhoehe()/this.voll;return {p:(f>>1)+o*k*640,w:640,h:h*k};}
+  malen(){if(this.wie&&this.M._bu_sicht()!==this.h)return this.passen(...this.wie);const i=this.inhalt();if(this.tb!==i.w||this.th!==i.h){this.tb=i.w;this.th=i.h;const u=n=>g.getUniformLocation(prog,n),z=this.zeilen||this.h;
       g.uniform1f(u('zeilen'),z/this.h);g.uniform2f(u('gr'),i.w,i.h);g.uniform2f(u('mal'),Math.max(1,c.width/i.w),Math.max(1,c.height/(z*i.h/this.h)));}
     g.texImage2D(g.TEXTURE_2D,0,g.RGB,i.w,i.h,0,g.RGB,g.UNSIGNED_SHORT_5_6_5,this.M.HEAPU16.subarray(i.p,i.p+i.w*i.h));g.drawArrays(g.TRIANGLE_STRIP,0,4);}
   vorschau(){const a=document.createElement('canvas');a.width=160;a.height=120;const b=document.createElement('canvas');const {w:W,h:Q,p}=this.inhalt();b.width=W;b.height=Q;const x=b.getContext('2d'),i=x.createImageData(W,Q),d=i.data,H=this.M.HEAPU16;
@@ -70,7 +71,9 @@ class Amiga{
     if(window.tonMess)tonMess(tl,this.pos/R-this.front,ctx.outputLatency||0);this.tonPruefen();this.pos+=k;}
   los(){if(this.laeuft)return;this.laeuft=true;this.soll=performance.now();this.weg(0);this.versatz=[];this.ut=-1;tonAn();this.stat.t=performance.now();
     const tick=()=>{if(!this.laeuft)return;this.raf=requestAnimationFrame(tick);const a=performance.now();let z=0;
-      if(this.schnell){do{this.neu();this.M._bu_bild();z++;if(this.vor&&!--this.vor){this.schnell=false;this.fertig();break;}}while(performance.now()-a<13);this.soll=a;this.pos=0;}
+      /* turbo: langes Nachladen (Solid Gold) von selbst vorspulen, solange der Diskettenmotor laeuft */
+      if(this.turbo){const m=this.M._bu_motor()&1;this.motor=m?(this.motor|0)+1:0;const an=this.motor>50;if(an!==!!this.eilig){this.eilig=an;if(!this.schnell)this.turbo(an);}}
+      if(this.schnell||this.eilig){do{this.neu();this.M._bu_bild();z++;if(this.vor&&!--this.vor){this.schnell=false;this.fertig();break;}if(this.eilig&&!this.schnell&&!(this.M._bu_motor()&1))break;}while(performance.now()-a<13);this.soll=a;this.pos=0;}
       else{if(a-this.soll>200)this.soll=a-20;while(this.soll<=a&&z<4&&this.laeuft){this.neu();if(!this.laeuft)break;this.M._bu_bild();this.ton();this.soll+=20;z++;}}
       if(z&&this.laeuft)this.malen();this.stat.b+=z;this.stat.last+=performance.now()-a;};
     this.raf=requestAnimationFrame(tick);}

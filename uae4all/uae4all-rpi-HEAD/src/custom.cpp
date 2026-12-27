@@ -166,7 +166,7 @@ static uae_u32 cop1lc,cop2lc,copcon;
 //int maxhpos = MAXHPOS_PAL;
 #define maxhpos MAXHPOS
 int maxvpos = MAXVPOS_PAL;
-int minfirstline = MINFIRSTLINE_PAL;
+int minfirstline = 26; /* Buustar: ganzes PAL-Bild */
 static int vblank_endline = VBLANK_ENDLINE_PAL;
 static int vblank_hz = VBLANK_HZ_PAL;
 unsigned long syncbase=200000000;
@@ -1541,7 +1541,7 @@ void init_hz (void)
     if (!isntsc) {
 	maxvpos = MAXVPOS_PAL;
 //	maxhpos = MAXHPOS_PAL;
-	minfirstline = MINFIRSTLINE_PAL + (8*mainMenu_vpos);
+	minfirstline = 26;
 	vblank_endline = VBLANK_ENDLINE_PAL + (8*mainMenu_vpos);
 	vblank_hz = VBLANK_HZ_PAL;
     } else {

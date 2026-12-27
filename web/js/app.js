@@ -76,7 +76,7 @@ async function freiSeite(f){const da=await freiDa(f);if(da&&!da.vor){Object.assi
   const z=()=>freiListe(f.name),n=sprache();
   zeige('',z,[el('h1',{},f.name),el('p',{},t('von')+' '+f.autor+' · '+f.lizenz[n]),el('p',{},f.text[n]),el('p',{},f.tasteT[n]),da||f.datei?null:absaetze(t('freiS')),
     el('div',{class:'reihe'},da?b(t('spielen'),()=>starte(da),'haupt'):f.datei?b(t('spielen'),()=>freiHolen(f),'haupt'):[b(t('holen'),()=>lade(f.url),'haupt'),b(t('oeffnen'),()=>waehle())],
-      b(t('seite'),()=>extern(f.seite,'aminet.net',()=>freiSeite(f))),b(t('zurueck'),z))]);}
+      b(t('seite'),()=>extern(f.seite,new URL(f.seite).host,()=>freiSeite(f))),b(t('zurueck'),z))]);}
 const freiHolen=f=>sicher(async()=>{belegt=true;meldung(t('lese'),0);let r;try{const a=await fetch(f.datei);if(!a.ok)throw 0;r=await Import.importieren([new File([await a.arrayBuffer()],f.datei.replace(/^.*\//,''))]);}catch(e){belegt=false;return meldung(t('freiFehl'),7000);}
   belegt=false;meldung('');if(r.spiele[0])return starte(r.spiele[0]);ergebnis(r,()=>freiSeite(f));});
 const lade=u=>{const a=el('a',{href:u,download:''});document.body.append(a);a.click();a.remove();};
@@ -124,7 +124,8 @@ const KB=[['Esc:45','F1:50','F2:51','F3:52','F4:53','F5:54','F6:55','F7:56','F8:
 const KBN={};KB.flat().forEach(x=>{const i=x.lastIndexOf(':');KBN[x.slice(i+1)]=x.slice(0,i);});
 const akt=a=>!a?t('a_0'):a[0]==='t'?'⌨ '+(KBN[a.slice(2)]||a.slice(2)):t('a_'+({'s:menu':'menu','s:pause':'pause','s:vor':'vor','s:maus':'smaus','s:kb':'kb'}[a]||a.replace('j:','')));
 const platzname=p=>p[0]==='g'?'Gamepad '+p.slice(1).toUpperCase():/^k\d+$/.test(p)?t('p_taste')+p.slice(1):/^\d$/.test(p)?t('p_taste')+p:t('p_'+p)==='p_'+p?p:t('p_'+p);
-const karteVon=(s,m)=>{const o={};for(const q of [Tasten.STD[m],STDK[m]||{},(s.tasten&&s.tasten[m])||{}])Object.assign(o,q);return o;};
+const freiVon=s=>FREI.find(f=>(s.disks||[]).some(d=>d.summe===f.summe));
+const karteVon=(s,m)=>{const o={},fr=freiVon(s);for(const q of [Tasten.STD[m],STDK[m]||{},(m==='joy'&&fr&&fr.tasten)||{},(s.tasten&&s.tasten[m])||{}])Object.assign(o,q);return o;};
 const karteNeu=()=>{ST.alleLos();ST.karte=karteVon(S,einst.modus);ST.fest=0;ST.dauer=false;};
 async function belegung(s,z,wo){s=await W.hol('spiele',s.id);const m=einstVon(s).modus,k=karteVon(s,m);const ord=['up','down','left','right','ok','play','ff','rw','1','2','3','4','5','6','7','8','9','0'],alle=[...ord,...Object.keys(k).filter(x=>!ord.includes(x)&&x[0]!=='g'),...Object.keys(k).filter(x=>x[0]==='g')];
   const setz=async(p,l,a)=>{s=await W.hol('spiele',s.id);s.tasten=s.tasten||{};const q=s.tasten[m]=s.tasten[m]||{},alt=Object.assign({},k[p]);if(l)alt.l=a;else alt.k=a;if(!alt.l)delete alt.l;q[p]=alt;await W.setz('spiele',s.id,s);if(S&&S.id===s.id){S=s;karteNeu();}belegung(s,z,p+(l?'|l':'|k'));};
@@ -132,7 +133,7 @@ async function belegung(s,z,wo){s=await W.hol('spiele',s.id);const m=einstVon(s)
   zeige(imSpiel?'ueber':'',z,[el('h2',{},t('belegtFuer')+s.name+' · '+t(m)),el('p',{},t('ta_p')+' '+t('hinweisLang')),
     el('div',{class:'reihe'},b(t('lern'),()=>{meldung(t('lernP'),0);lernen=p=>{meldung('');if(!p)return belegung(s,z);if(k[p])return belegung(s,z,p+'|k');k[p]={};aktion(platzname(p)+' · '+t('kurz'),()=>belegung(s,z),a=>setz(p,0,a));};}),
       b(t('alsStd'),async()=>{STDK[m]=Object.assign({},STDK[m],s.tasten&&s.tasten[m]);await W.setz('werte','stdk',STDK);meldung(t('stdOk'));}),
-      b(t('reset'),async()=>{s=await W.hol('spiele',s.id);const fr=FREI.find(f=>s.disks.some(d=>d.summe===f.summe));if(s.tasten)delete s.tasten[m];if(m==='joy'&&fr&&fr.tasten)s.tasten=Object.assign({},s.tasten,{joy:Object.assign({},fr.tasten)});await W.setz('spiele',s.id,s);if(S&&S.id===s.id){S=s;karteNeu();}belegung(s,z);}),
+      b(t('reset'),async()=>{s=await W.hol('spiele',s.id);const fr=freiVon(s);if(s.tasten)delete s.tasten[m];if(m==='joy'&&fr&&fr.tasten)s.tasten=Object.assign({},s.tasten,{joy:Object.assign({},fr.tasten)});await W.setz('spiele',s.id,s);if(S&&S.id===s.id){S=s;karteNeu();}belegung(s,z);}),
       STDK[m]?b(t('stdWeg'),()=>frage(t('stdWegF'),async()=>{delete STDK[m];await W.setz('werte','stdk',STDK);if(S&&S.id===s.id)karteNeu();belegung(s,z);},()=>belegung(s,z))):null,b(t('zurueck'),z)),
     alle.map(p=>el('div',{class:'zeile',style:'display:flex;align-items:center'},el('span',{style:'width:190px;flex:none'},platzname(p)),kn(p,0),kn(p,1)))]);
   if(wo){const e=[...ui.querySelectorAll('button')].find(x=>x.dataset.p===wo);if(e)fokus(e);}}
@@ -145,7 +146,8 @@ async function starte(s,stand){await sicher(async()=>{belegt=true;meldung(t('sta
   let kick=null;if(!stand&&einst.kick!=='aros'){kick=await W.hol('dateien',einst.kick);if(!kick)meldung(t('kickFehlt'),6000);}
   A=await new Amiga().bereit({kick,speicher:einst.speicher,stand:stand&&stand.daten});
   if(stand){A.df=stand.df;A.nr=100;}else{const zwei=S.disks.length>1&&einst.df1;const d=await diskDaten(S.disks[0]);A.diskette(0,d,S.disks[0].id);if(zwei)A.diskette(1,await diskDaten(S.disks[1]),S.disks[1].id);}
-  if(!stand&&S.vor&&!kick){A.schnell=true;A.vor=S.vor;A.fertig=()=>{meldung('');protokoll('VORGESPULT '+Math.round(performance.now()-A.stat.t)+' ms');};}
+  const fr=freiVon(S);if(fr&&fr.turbo)A.turbo=an=>meldung(an?t('laedt'):'',0);
+  if(!stand&&S.vor&&!kick){A.schnell=true;A.vor=fr?fr.vor:S.vor;A.fertig=()=>{meldung('');protokoll('VORGESPULT '+Math.round(performance.now()-A.stat.t)+' ms');};}
   ST=new Tasten.Steuerung(A.M,einst,karteVon(S,einst.modus),sonder);A.neu=()=>ST.bild();imSpiel=true;bild.style.display='block';A.passen(einst.bild);
   S.zeit=Date.now();await W.setz('spiele',S.id,S);belegt=false;if(A.vor)meldung(t('vorAuto'),0);else meldung(kick||stand||einst.kick==='aros'?(stand?'':t('tipp')):t('kickFehlt'),7000);protokoll('START '+S.name+' df='+A.df);weiter();if(mitZeiger)meldung(t('zeiger'),12000);});}
 function weiter(){ui.className='leer';ui.textContent='';einpassen();tast=false;if(document.activeElement)document.activeElement.blur();ST.alleLos();A.los();}

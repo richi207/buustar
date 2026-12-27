@@ -53,11 +53,11 @@ void bu_seriell(unsigned v){char c=v&0xff; if(serN<32767)ser[serN++]=c;}
 extern int bu_zusatz; extern int bu_zinfo(void*,int); extern void*bu_laufwerk(int); extern int bu_wechselt(int);
 unsigned long bu_nr=0;
 extern "C" { static void feld(void); }
-/* Bildlage: Spiele, die oberhalb von Zeile 44 anfangen (Solid Gold), waeren oben abgeschnitten. Ruht die Lage 25 Bilder, rueckt der Ausschnitt nach. */
-extern int bu_erst,bu_letzt,minfirstline; static int lage=44,lageSeit=0;
-static void lagePruefen(void){int e=bu_erst,l=bu_letzt;bu_erst=999;bu_letzt=0;if(l-e<100)return;int w=44,h=l-e+1;
-  if(e<44)w=h<=PREFS_GFX_HEIGHT?e:e+(h-PREFS_GFX_HEIGHT)/2;else if(l>=44+PREFS_GFX_HEIGHT)w=l+1-PREFS_GFX_HEIGHT<e?l+1-PREFS_GFX_HEIGHT:e;
-  if(w<26)w=26;if(w>60)w=60;if(w!=lage){lage=w;lageSeit=0;}else if(++lageSeit>=25&&minfirstline!=w)minfirstline=w;}
+/* Ausschnitt: normal 256 Zeilen ab Zeile 44. Spiele, die frueher anfangen oder mehr Zeilen nutzen (Solid Gold), bekommen ihren eigenen. Wechselt erst nach 25 ruhigen Bildern. */
+extern int bu_erst,bu_letzt; static int oben=44,sicht=256,neuO=44,neuS=256,lageSeit=0;
+static void lagePruefen(void){int e=bu_erst,l=bu_letzt;bu_erst=999;bu_letzt=0;if(l-e<100)return;if(e<26)e=26;if(l>311)l=311;int o=44,h=l-e+1,n=256;
+  if(h>256){n=h;o=e;}else if(e<44)o=e;else if(l>299)o=l-255<e?l-255:e;
+  if(o+n>312)o=312-n;if(o!=neuO||n!=neuS){neuO=o;neuS=n;lageSeit=0;}else if(++lageSeit>=25){oben=o;sicht=n;}}
 extern "C" {
 EMSCRIPTEN_KEEPALIVE void bu_speicher(int kb){bu_zusatz=kb;}
 EMSCRIPTEN_KEEPALIVE char*bu_ser(void){ser[serN]=0;return ser;}
@@ -87,7 +87,8 @@ EMSCRIPTEN_KEEPALIVE void bu_maus(int dx,int dy,int l,int r){bu_mx+=dx;bu_my+=dy
 EMSCRIPTEN_KEEPALIVE void bu_disk(int lw,const char*name){ disk_insert(lw,name); }
 EMSCRIPTEN_KEEPALIVE void*bu_diskmem(int lw){return bu_laufwerk(lw);}
 EMSCRIPTEN_KEEPALIVE int bu_diskinfo(int lw,int was){return was==3?bu_wechselt(lw):bu_zinfo(bu_laufwerk(lw),was);}
-EMSCRIPTEN_KEEPALIVE int bu_lage(void){return minfirstline;}
+EMSCRIPTEN_KEEPALIVE int bu_oben(void){return oben-26;}
+EMSCRIPTEN_KEEPALIVE int bu_sicht(void){return sicht;}
 EMSCRIPTEN_KEEPALIVE int bu_motor(void){return gui_data.drive_motor[0]|(gui_data.drive_motor[1]<<1);}
 EMSCRIPTEN_KEEPALIVE int bu_spur(int l){return gui_data.drive_track[l];}
 EMSCRIPTEN_KEEPALIVE void bu_chip(int kb){chipkb=kb;}
