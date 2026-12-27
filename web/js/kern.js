@@ -1,0 +1,65 @@
+/* Ein laufender Amiga: Bild, Ton, Takt, Disketten, Spielstaende. */
+(function(){'use strict';
+const hol=async u=>{const r=await fetch(u);if(!r.ok)throw Error(u);return new Uint8Array(await r.arrayBuffer());};
+const c=document.getElementById('bild');let g,tw=0,ctx,gain,prog;
+function gl(w,h){if(g&&!g.isContextLost()&&tw===w)return;g=c.getContext('webgl',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false});if(!g)throw Error('webgl');tw=w;
+  const sh=(t,q)=>{const x=g.createShader(t);g.shaderSource(x,q);g.compileShader(x);return x;};prog=g.createProgram();
+  g.attachShader(prog,sh(g.VERTEX_SHADER,'attribute vec2 p;varying highp vec2 v;uniform float zeilen;void main(){v=vec2(p.x*.5+.5,(.5-p.y*.5)*zeilen);gl_Position=vec4(p,0,1);}'));
+  // scharfe Pixel mit weicher Kante, damit krumme Vergroesserung nicht flimmert
+  g.attachShader(prog,sh(g.FRAGMENT_SHADER,'precision highp float;varying highp vec2 v;uniform sampler2D t;uniform vec2 gr,mal;void main(){vec2 q=v*gr,f=floor(q)+.5;vec2 e=q-f;vec2 k=sign(e)*max(abs(e)-(.5-.5/mal),0.)*mal;gl_FragColor=texture2D(t,(f+k)/gr);}'));
+  g.linkProgram(prog);g.useProgram(prog);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
+  const l=g.getAttribLocation(prog,'p');g.enableVertexAttribArray(l);g.vertexAttribPointer(l,2,g.FLOAT,false,0,0);g.bindTexture(g.TEXTURE_2D,g.createTexture());
+  for(const [a,b] of [[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(g.TEXTURE_2D,a,b);}
+const HINT=(x=>x?+x[1]:'interactive')(/[?&]hint=([\d.]+)/.exec(location.search)),ZIEL=.05,STAU=.2; // Sekunden Vorrat vor der Tonuhr
+function tonAn(){if(!ctx){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ctx=new A({sampleRate:44100,latencyHint:HINT});gain=ctx.createGain();gain.gain.value=.9;gain.connect(ctx.destination);
+  // Chromium legt den Ausgang nach 30 s voelliger Stille schlafen. Beim Aufwachen (Bluetooth!) staut sich der Ton. Ein unhoerbar kleiner Wert haelt ihn wach.
+  if(ctx.createConstantSource){const w=ctx.createConstantSource();w.offset.value=2e-5;w.connect(ctx.destination);w.start();}}if(ctx.state!=='running')ctx.resume().catch(()=>{});}
+class Amiga{
+  constructor(){this.laeuft=false;this.schnell=false;this.raf=0;this.df=[null,null];this.neu=()=>{};this.vor=0;this.fertig=()=>{};this.probe=new Float32Array(4096);this.rest=0;this.letzt=0;this.pos=0;this.wartet=[];this.versatz=[];this.ut=-1;this.un=0;this.front=0;this.nr=0;this.stat={b:0,last:0,leer:0,t:0};}
+  /* kick: Uint8Array oder null (AROS). stand: gepacktes Abbild oder null */
+  async bereit({kick,speicher,stand}){const M=this.M=await Buustar({locateFile:f=>'kern/'+f+'?v='+KERN,print(){},printErr(){}});
+    if(stand){Abbild.auspacken(await Zip.entgz(stand),M.HEAPU8);}
+    else if(kick){M.FS.writeFile('/kick.rom',kick);const g=speicher==='1m';M._bu_chip(g?1024:512);M._bu_speicher(g?1024:512);M._bu_start(0,0);}
+    else Abbild.auspacken(await Zip.entgz(await hol('kern/aros.abb?v='+KERN)),M.HEAPU8);
+    this.w=M._bu_breite();this.h=M._bu_hoehe();gl(this.w,this.h);return this;}
+  diskette(lw,daten,wer){const M=this.M,n='/d'+(++this.nr)+'.adf';M.FS.writeFile(n,daten);const p=M.stringToNewUTF8(n);M._bu_disk(lw,p);M._free(p);this.df[lw]=wer;
+    this.alt=(this.alt||[]);this.alt.push(n);if(this.alt.length>4)try{M.FS.unlink(this.alt.shift());}catch(e){}}
+  beschrieben(lw){const M=this.M;if(!M._bu_diskinfo(lw,1)||M._bu_diskinfo(lw,3))return null;const p=M._bu_diskmem(lw),n=M._bu_diskinfo(lw,0);if(!p||!n)return null;M._bu_diskinfo(lw,2);return M.HEAPU8.slice(p,p+n);}
+  async einfrieren(){return Zip.gz(Abbild.packen(this.M.HEAPU8));}
+  passen(art,unten=0){const W=innerWidth,H=innerHeight-unten,z=this.zeilen=art==='gross'?204:this.h;let w=H*4/3,h=H;if(art==='breit')w=Math.min(W,H*16/9);if(w>W){h=h*W/w;w=W;}
+    const d=devicePixelRatio||1;c.style.width=w+'px';c.style.height=h+'px';c.style.top=H/2+'px';c.width=Math.round(w*d);c.height=Math.round(h*d);g.viewport(0,0,c.width,c.height);this.tb=0;this.malen();}
+  /* Aktuelles Bild: 320x256, bei hoher Aufloesung 640 breit, bei Zeilensprung 512 hoch */
+  inhalt(){const M=this.M,f=M._bu_fein();return f?{p:f>>1,w:640,h:M._bu_feinhoehe()}:{p:M._bu_pixel()>>1,w:this.w,h:this.h};}
+  malen(){const i=this.inhalt();if(this.tb!==i.w||this.th!==i.h){this.tb=i.w;this.th=i.h;const u=n=>g.getUniformLocation(prog,n),z=this.zeilen||this.h;
+      g.uniform1f(u('zeilen'),z/this.h);g.uniform2f(u('gr'),i.w,i.h);g.uniform2f(u('mal'),Math.max(1,c.width/i.w),Math.max(1,c.height/(z*i.h/this.h)));}
+    g.texImage2D(g.TEXTURE_2D,0,g.RGB,i.w,i.h,0,g.RGB,g.UNSIGNED_SHORT_5_6_5,this.M.HEAPU16.subarray(i.p,i.p+i.w*i.h));g.drawArrays(g.TRIANGLE_STRIP,0,4);}
+  vorschau(){const a=document.createElement('canvas');a.width=160;a.height=120;const b=document.createElement('canvas');const {w:W,h:Q,p}=this.inhalt();b.width=W;b.height=Q;const x=b.getContext('2d'),i=x.createImageData(W,Q),d=i.data,H=this.M.HEAPU16;
+    for(let k=0;k<W*Q;k++){const v=H[p+k];d[k*4]=(v>>11)*8.2;d[k*4+1]=((v>>5)&63)*4.05;d[k*4+2]=(v&31)*8.2;d[k*4+3]=255;}x.putImageData(i,0,0);const y=a.getContext('2d');y.drawImage(b,0,0,160,120);return a.toDataURL('image/jpeg',.7);}
+  /* Auf TV-Boxen springt ctx.currentTime in Schritten von rund 0,15 s. front = vorderste Lage, geglaettet ueber performance.now().
+     Liefert false, solange die Uhr laenger als 0,45 s steht. */
+  uhr(t){const n=performance.now()/1000;if(t!==this.ut){this.ut=t;this.un=n;}if(n-this.un>.45){this.versatz=[];return false;}
+    const v=this.versatz,d=t-n;while(v.length&&v[v.length-1][1]<=d)v.pop();v.push([n,d]);while(n-v[0][0]>1.5)v.shift();this.front=v[0][1]+n;return true;}
+  weg(ab){for(const [x,t] of this.wartet)if(t>=ab)try{x.stop();x.disconnect();}catch(e){}this.wartet=[];if(!ab)this.pos=0;}
+  /* Fortlaufend auf 882 Werte je Bild umrechnen; Tempo folgt sanft dem Fuellstand, damit nichts knackst. */
+  ton(){const M=this.M,n=M._bu_tonlen();if(!n||!ctx||ctx.state!=='running')return;const jetzt=Math.ceil(ctx.currentTime*44100);
+    if(!this.uhr(ctx.currentTime)){this.weg(0);return;} // Tonuhr steht (Ausgang wacht erst auf): nichts anstauen
+    const front=Math.ceil(this.front*44100);
+    if(this.pos<jetzt+220||this.pos<front-2205){if(this.pos)this.stat.leer++;this.weg(0);this.pos=front+Math.round(ZIEL*44100);this.rest=0;}
+    else if(this.pos>front+STAU*44100){this.stat.stau=(this.stat.stau|0)+1;this.weg(jetzt/44100+.03);this.pos=front+Math.round(ZIEL*44100);this.rest=0;}
+    const voll=(this.pos-front)/44100,ziel=ZIEL,schritt=n/882*(1+Math.max(-.006,Math.min(.006,(voll-ziel)*.08))),p=M._bu_ton()>>1,H=M.HEAP16;
+    const b=ctx.createBuffer(2,Math.floor((n-this.rest)/schritt)+1,44100),l=b.getChannelData(0),r=b.getChannelData(1);let x=this.rest,k=0;const vl=this.vl||0,vr=this.vr||0;
+    for(;x<n;x+=schritt,k++){const i=x|0,f=x-i,a=i?H[p+2*i-2]:vl,b2=i?H[p+2*i-1]:vr;l[k]=(a+(H[p+2*i]-a)*f)/32768;r[k]=(b2+(H[p+2*i+1]-b2)*f)/32768;}
+    this.rest=x-n;this.vl=H[p+2*n-2];this.vr=H[p+2*n-1];const q=ctx.createBufferSource();q.buffer=b;q.connect(gain);q.start(this.pos/44100);if(window.tonMess)tonMess(l,this.pos/44100-this.front,ctx.outputLatency||0);this.wartet.push([q,this.pos/44100]);if(this.wartet.length>40)this.wartet.splice(0,20);this.pos+=k;}
+  los(){if(this.laeuft)return;this.laeuft=true;this.soll=performance.now();this.weg(0);this.versatz=[];this.ut=-1;tonAn();this.stat.t=performance.now();
+    const tick=()=>{if(!this.laeuft)return;this.raf=requestAnimationFrame(tick);const a=performance.now();let z=0;
+      if(this.schnell){do{this.neu();this.M._bu_bild();z++;if(this.vor&&!--this.vor){this.schnell=false;this.fertig();break;}}while(performance.now()-a<13);this.soll=a;this.pos=0;}
+      else{if(a-this.soll>200)this.soll=a-20;while(this.soll<=a&&z<4&&this.laeuft){this.neu();if(!this.laeuft)break;this.M._bu_bild();this.ton();this.soll+=20;z++;}}
+      if(z&&this.laeuft)this.malen();this.stat.b+=z;this.stat.last+=performance.now()-a;};
+    this.raf=requestAnimationFrame(tick);}
+  halt(){this.laeuft=false;cancelAnimationFrame(this.raf);if(ctx&&ctx.state==='running')ctx.suspend().catch(()=>{});}
+  ende(){this.halt();this.M=null;}
+}
+window.Amiga=Amiga;window.tonAn=tonAn;
+/* Fuer die Messung: wie viel Ton liegt noch in der Schlange, wie weit hinkt die Tonuhr */
+window.tonStand=A=>ctx?{voll:A&&A.pos?A.pos/44100-A.front:0,uhr:ctx.currentTime,aus:ctx.outputLatency||0,basis:ctx.baseLatency||0,st:ctx.state,luecken:(x=>x?(x.underrunEvents!==undefined?x.underrunEvents:x.fallbackFramesEvents):'?')(ctx.playbackStats||ctx.playoutStats)}:{};
+})();

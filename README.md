@@ -1,0 +1,30 @@
+# Buustar
+
+Amiga games in the browser, made for TV remotes. By Bruuxer.
+Page: https://bruuxer.com/games/buustar/
+
+Buustar contains no commercial games and no Commodore Kickstart. Users load their own files; everything stays on their device.
+
+## Licence
+
+GNU General Public License, version 2 (see `LICENSE`), without any warranty.
+
+- **Emulator:** UAE, © Bernd Schmidt and others; uae4all, © Chui, Chips and others
+  (https://github.com/Chips-fr/uae4all-rpi). Changed by Bruuxer in December 2026. Every changed file says so in its first line.
+- **Operating system:** AROS, © The AROS Development Team, AROS Public License (`web/AROS-LICENSE.txt`).
+  `uae4all/aros/kick.rom` and `ext.rom` are unmodified AROS builds (version 51.5, 4 January 2023).
+  AROS source code: https://github.com/aros-development-team/AROS
+- **Solid Gold:** Night OWL Design, public domain (https://aminet.net/package/game/jump/SolidGold).
+- `uae4all/huelle/inc/zlib.h` is only a small stub.
+
+The two assembler CPU cores of uae4all (FAME, Cyclone) are not used and not included; Buustar uses the CPU core of UAE.
+
+## Build
+
+You need Python 3, Node.js and Emscripten (built with 7.0.5, `em++` in the path).
+
+    cd uae4all
+    python bau.py gpl --gpl     # compiles the emulator to WebAssembly
+    sh einbauen.sh              # copies it to web/kern and creates the AROS start image
+
+Then serve the folder `web` with any web server, for example `node server.cjs` (port 3132).
