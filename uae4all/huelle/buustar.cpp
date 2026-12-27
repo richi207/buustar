@@ -58,6 +58,10 @@ extern int bu_erst,bu_letzt; static int oben=44,sicht=256,neuO=44,neuS=256,lageS
 static void lagePruefen(void){int e=bu_erst,l=bu_letzt;bu_erst=999;bu_letzt=0;if(l-e<100)return;if(e<26)e=26;if(l>311)l=311;int o=44,h=l-e+1,n=256;
   if(h>256){n=h;o=e;}else if(e<44)o=e;else if(l>299)o=l-255<e?l-255:e;
   if(o+n>312)o=312-n;if(o!=neuO||n!=neuS){neuO=o;neuS=n;lageSeit=0;}else if(++lageSeit>=25){oben=o;sicht=n;}}
+/* Dasselbe quer: normal 320 Punkte ab Lage 72, bei breiterem Bild (Arkanoid) bis 352 ab Lage 56 */
+extern int bu_li,bu_re; static int links=72,breit=320,neuL=72,neuB=320,querSeit=0;
+static void querPruefen(void){int l=bu_li,r=bu_re;bu_li=999;bu_re=0;if(r-l<100)return;l=l<70?(l<56?56:l&~1):72;r=r>395?(r>408?408:(r+1)&~1):392;int n=r-l;
+  if(l!=neuL||n!=neuB){neuL=l;neuB=n;querSeit=0;}else if(++querSeit>=25){links=l;breit=n;}}
 extern "C" {
 EMSCRIPTEN_KEEPALIVE void bu_speicher(int kb){bu_zusatz=kb;}
 EMSCRIPTEN_KEEPALIVE char*bu_ser(void){ser[serN]=0;return ser;}
@@ -65,7 +69,7 @@ EMSCRIPTEN_KEEPALIVE void bu_start(int tempo,int auslassen){
   mainMenu_throttle=tempo; mainMenu_frameskip=auslassen; mainMenu_autosave=0; /* sonst loescht uae4all den Merker "beschrieben", bevor die Seite die Diskette sichert */
   char*a[]={(char*)"uae4all"}; real_main(1,a); quit_program=2;
 }
-EMSCRIPTEN_KEEPALIVE void bu_bild(void){ bu_nr++; tonLen=0; m68k_go(1); flush_audio(); DISK_GUI_change(); feld(); lagePruefen(); }
+EMSCRIPTEN_KEEPALIVE void bu_bild(void){ bu_nr++; tonLen=0; m68k_go(1); flush_audio(); DISK_GUI_change(); feld(); lagePruefen(); querPruefen(); }
 EMSCRIPTEN_KEEPALIVE char*bu_pixel(void){return gfx_mem;}
 /* Feines Bild: 640 breit bei Hires-Zeilen, bei Zeilensprung zusaetzlich 512 Zeilen aus beiden Halbbildern. 0 = normales Bild (bu_pixel) genuegt. */
 #define BH PREFS_GFX_HEIGHT
@@ -89,6 +93,8 @@ EMSCRIPTEN_KEEPALIVE void*bu_diskmem(int lw){return bu_laufwerk(lw);}
 EMSCRIPTEN_KEEPALIVE int bu_diskinfo(int lw,int was){return was==3?bu_wechselt(lw):bu_zinfo(bu_laufwerk(lw),was);}
 EMSCRIPTEN_KEEPALIVE int bu_oben(void){return oben-26;}
 EMSCRIPTEN_KEEPALIVE int bu_sicht(void){return sicht;}
+EMSCRIPTEN_KEEPALIVE int bu_links(void){return links-56;}
+EMSCRIPTEN_KEEPALIVE int bu_schau(void){return breit;}
 EMSCRIPTEN_KEEPALIVE int bu_motor(void){return gui_data.drive_motor[0]|(gui_data.drive_motor[1]<<1);}
 EMSCRIPTEN_KEEPALIVE int bu_spur(int l){return gui_data.drive_track[l];}
 EMSCRIPTEN_KEEPALIVE void bu_chip(int kb){chipkb=kb;}

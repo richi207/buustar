@@ -27,7 +27,7 @@
 #define PIXEL_XPOS(HPOS) ((((HPOS)<<1) - DISPLAY_LEFT_SHIFT + DIW_DDF_OFFSET - 1) )
 
 //#define max_diwlastword (PIXEL_XPOS(maxhpos) + 16)
-#define max_diwlastword (PIXEL_XPOS(maxhpos) - 6)
+#define max_diwlastword (PIXEL_XPOS(maxhpos) + 10) /* Buustar: 408 */
 
 // extern int sprite_width;
 

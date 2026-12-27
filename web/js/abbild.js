@@ -9,5 +9,6 @@ function auspacken(o,heap){const v=new DataView(o.buffer,o.byteOffset,o.byteLeng
   if(o.length<12||v.getUint32(0)!==KOPF||v.getUint32(4)!==heap.length)throw Error('Abbild passt nicht');
   const n=v.getUint32(8);if(o.length!==12+n*(S+2))throw Error('Abbild unvollstaendig');
   heap.fill(0);let p=12+n*2;for(let i=0;i<n;i++){heap.set(o.subarray(p,p+S),v.getUint16(12+i*2)*S);p+=S;}}
-const api={packen,auspacken};if(typeof module!=='undefined')module.exports=api;else g.Abbild=api;
+const passt=o=>{if(o.length<12)return false;const v=new DataView(o.buffer,o.byteOffset,o.byteLength);return v.getUint32(0)===KOPF&&o.length===12+v.getUint32(8)*(S+2);};
+const api={packen,auspacken,passt};if(typeof module!=='undefined')module.exports=api;else g.Abbild=api;
 })(typeof window!=='undefined'?window:globalThis);

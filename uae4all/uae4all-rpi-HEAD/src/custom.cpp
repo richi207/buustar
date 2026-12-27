@@ -228,6 +228,7 @@ enum diw_states
 };
 
 static int plffirstline, plflastline;
+int bu_li=999, bu_re=0; /* Buustar: linkeste und rechteste Lage mit Bilddaten */
 int bu_erst=999, bu_letzt=0; /* Buustar: erste und letzte Zeile mit Bild in diesem Halbbild */
 static int plfstrt, plfstop;
 static int last_diw_pix_hpos, last_ddf_pix_hpos, last_decide_line_hpos;
@@ -1452,6 +1453,13 @@ static __inline__ void finish_decisions (void)
 
     if (thisline_decision.plfleft != -1) {
 	record_diw_line (thisline_decision.diwfirstword, thisline_decision.diwlastword);
+	if (thisline_decision.plflinelen > 0) {
+	    int l = (thisline_decision.plfleft << 1) + DIW_DDF_OFFSET - DISPLAY_LEFT_SHIFT, r = (thisline_decision.plfright << 1) + DIW_DDF_OFFSET - DISPLAY_LEFT_SHIFT;
+	    if (l < thisline_decision.diwfirstword) l = thisline_decision.diwfirstword;
+	    if (r > thisline_decision.diwlastword) r = thisline_decision.diwlastword;
+	    if (l < bu_li) bu_li = l;
+	    if (r > bu_re) bu_re = r;
+	}
 
 	decide_sprites (hpos);
     }

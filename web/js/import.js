@@ -9,7 +9,7 @@ function zerlegen(datei,zip){let n=datei.replace(/^.*[\\/]/,'').replace(/\.[a-z0
   if(m){nr=zahl(m[1]);s=n.slice(0,m.index);}
   else if((m=/^(.+?)[_-](\d)$/.exec(n))){nr=+m[2];s=m[1];}
   if(nr&&!s.trim())s=(zip||'').replace(/^.*[\\/]/,'').replace(/\.zip$/i,'')||'Diskette';
-  const name=s.replace(/[_]+/g,' ').replace(/\s*[\[(].*$/,'').trim()||n;
+  let name=s.replace(/[_]+/g,' ').replace(/\s*[\[(].*$/,'').trim()||n;if(!nr&&zip&&name.length<3)name=zip.replace(/^.*[\\/]/,'').replace(/\.zip$/i,'').replace(/[_]+/g,' ').trim()||name; // em.adf in emeraldMine.zip
   return{name,nr,schluessel:nr?s.replace(/_/g,' ').trim().toLowerCase():''};}
 const rom=d=>(d.length===262144||d.length===524288)&&d[0]===0x11&&(d[1]===0x11||d[1]===0x14)&&d[2]===0x4e&&d[3]===0xf9;
 const adf=d=>{const k=String.fromCharCode(...d.subarray(0,8));return k==='UAE-1ADF'||k==='UAE--ADF'||(d.length>=880*1024-512&&d.length<=917504&&d.length%512===0);};
