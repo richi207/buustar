@@ -15,6 +15,7 @@ GNU General Public License, version 2 (see `LICENSE`), without any warranty.
   `uae4all/aros/kick.rom` and `ext.rom` are unmodified AROS builds (version 51.5, 4 January 2023).
   AROS source code: https://github.com/aros-development-team/AROS
 - **Solid Gold:** Night OWL Design, public domain (https://aminet.net/package/game/jump/SolidGold).
+- **Super Wormy:** © Rob Hewitt (Coagulus Software), freeware, included with kind permission of the author (https://eab.abime.net/showthread.php?t=103271).
 - `uae4all/huelle/inc/zlib.h` is only a small stub.
 
 The two assembler CPU cores of uae4all (FAME, Cyclone) are not used and not included; Buustar uses the CPU core of UAE.

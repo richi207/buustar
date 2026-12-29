@@ -1,4 +1,4 @@
-/* Modified by Bruuxer for Buustar, December 2026: leave the CPU loop once per frame, crash guard. GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: leave the CPU loop once per frame, crash guard, AROS compatibility shims. GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
@@ -221,6 +221,65 @@ static unsigned long REGPARAM2 op_illg_1 (uae_u32 opcode)
     return 4;
 }
 
+/* Buustar AROS compatibility shims (inactive when a real Kickstart is loaded):
+   1. Early games (e.g. Emerald Mine) call Exec/DOS LVOs via JSR/JMP -d16(A0..A5) instead of A6.
+   2. Expand AROS keyboard.device posSize (0xA8 -> 0x160) in MakeLibrary (-84) so Blitz Basic 2's
+      RawStatus bitmatrix at +0x106 / +0x136 lives in owned, zeroed memory.
+   3. Redirect unimplemented graphics.library/WaitBOVP (-480) to WaitTOF (-270). */
+extern uae_u8 *extendedkickmemory;
+static cpuop_func *bu_orig_jsr_an[8], *bu_orig_jmp_an[8], *bu_orig_jsr_a6, *bu_orig_jmp_a6;
+static inline int bu_is_ram(uaecptr a) { return (a >= 0x400 && a < 0x200000) || (a >= 0xC00000 && a < 0xD00000); }
+static inline int bu_is_aros_rom(uaecptr a) { return (a >= 0xE00000 && a < 0xE80000) || (a >= 0xF80000 && a < 0x1000000); }
+static inline int bu_is_libnode(uaecptr a, uaecptr exec)
+{
+    if (a == exec) return 1;
+    if (!bu_is_ram(a) || (a & 1)) return 0;
+    uae_u8 t = get_byte(a + 8);
+    return t == 9 || t == 3 || t == 8;
+}
+static void bu_fix_lvo_base(uae_u32 opcode)
+{
+    if (!extendedkickmemory || bu_is_aros_rom(m68k_getpc())) return;
+    uae_s32 disp = (uae_s32)(uae_s16)get_word(m68k_getpc() + 2);
+    if (disp < 0 && disp >= -4096 && (disp % 6) == 0) {
+	uaecptr base = _68k_areg(opcode & 7), exec = get_long(4), a6 = _68k_areg(6);
+	if (bu_is_ram(base) && !(base & 1) && (base == exec || get_byte(base + 8) == 9) && !bu_is_libnode(a6, exec)) {
+	    uaecptr slot = base + disp;
+	    if (get_word(slot) == 0x4EF9 && bu_is_aros_rom(get_long(slot + 2)))
+		_68k_areg(6) = base;
+	}
+    }
+}
+static unsigned long REGPARAM2 bu_op_jsr_an(uae_u32 opcode) { bu_fix_lvo_base(opcode); return (*bu_orig_jsr_an[opcode & 7])(opcode); }
+static unsigned long REGPARAM2 bu_op_jmp_an(uae_u32 opcode) { bu_fix_lvo_base(opcode); return (*bu_orig_jmp_an[opcode & 7])(opcode); }
+static inline int bu_is_waitbovp(void)
+{
+    if (!extendedkickmemory || bu_is_aros_rom(m68k_getpc())) return 0;
+    if ((uae_s32)(uae_s16)get_word(m68k_getpc() + 2) != -480) return 0;
+    uaecptr base = _68k_areg(6);
+    if (!bu_is_ram(base) || (base & 1)) return 0;
+    uaecptr nm = get_long(base + 10);
+    return nm && get_long(nm) == 0x67726170 && get_long(nm + 4) == 0x68696373;
+}
+static unsigned long REGPARAM2 bu_op_jsr_a6(uae_u32 opcode)
+{
+    if (bu_is_waitbovp()) {
+	unsigned long cyc = (*bu_orig_jsr_a6)(opcode);
+	m68k_setpc(_68k_areg(6) - 270);
+	return cyc;
+    }
+    return (*bu_orig_jsr_a6)(opcode);
+}
+static unsigned long REGPARAM2 bu_op_jmp_a6(uae_u32 opcode)
+{
+    if (bu_is_waitbovp()) {
+	unsigned long cyc = (*bu_orig_jmp_a6)(opcode);
+	m68k_setpc(_68k_areg(6) - 270);
+	return cyc;
+    }
+    return (*bu_orig_jmp_a6)(opcode);
+}
+
 static void build_cpufunctbl (void)
 {
 //printf("BUILD_CPU!!!!");
@@ -251,6 +310,16 @@ static void build_cpufunctbl (void)
 	if (tbl[i].specific)
 	    cpufunctbl[tbl[i].opcode] = tbl[i].handler;
     }
+    for (i = 0; i < 6; i++) {
+	bu_orig_jsr_an[i] = cpufunctbl[0x4EA8 + i];
+	bu_orig_jmp_an[i] = cpufunctbl[0x4EE8 + i];
+	cpufunctbl[0x4EA8 + i] = bu_op_jsr_an;
+	cpufunctbl[0x4EE8 + i] = bu_op_jmp_an;
+    }
+    bu_orig_jsr_a6 = cpufunctbl[0x4EAE];
+    cpufunctbl[0x4EAE] = bu_op_jsr_a6;
+    bu_orig_jmp_a6 = cpufunctbl[0x4EEE];
+    cpufunctbl[0x4EEE] = bu_op_jmp_a6;
 }
 
 static void update_68k_cycles (void)

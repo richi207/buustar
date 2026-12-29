@@ -1,21 +1,104 @@
-/* Bruuxer zeigt am TV 870 bis 980 px Breite: dort 20 px. Auf breiteren Fenstern waechst die Schrift mit */
-*{box-sizing:border-box}html{font-size:clamp(20px,min(1.7vw,3.4vh),40px)}html,body{margin:0;height:100%;background:#000;color:#eef2fa}body{font:1rem/1.35 system-ui,Roboto,sans-serif;overflow:hidden}
+/* Bruuxer zeigt am TV 870 bis 980 px Breite: dort 20 px. Auf breiteren Fenstern waechst die Schrift mit. */
+*{box-sizing:border-box}
+html{font-size:clamp(20px,min(1.7vw,3.4vh),40px)}
+html,body{margin:0;height:100%;background:#050811;color:#eef3fc}
+body{font:1rem/1.38 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
 #bild{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:none}
 #datei{position:fixed;left:-999px;top:0;opacity:0}
-#ui{position:fixed;left:0;top:0;right:0;bottom:0;overflow:auto;padding:22px 40px;background:#101a33}
-#ui.leer{display:none}#ui.ueber{background:rgba(8,14,30,.86)}#ui.unten{top:auto;padding:6px 20px;background:#080e1e}#ui.unten .tast button{padding:0;margin:2px;border-width:2px;font-size:.85rem;line-height:1.4rem}
-h1{font-size:1.5rem;margin:0 0 6px}h1 b{color:#ff8a3c}h2{font-size:1.2rem;margin:0 0 8px}p{margin:4px 0 12px;max-width:44em;color:#c4cee4}
+
+/* Hauptflaeche: tiefes Kosmos-Indigo mit dezentem Amiga-Copper-Lichtschein, ohne teure Filter auf TV-Boxen */
+#ui{position:fixed;left:0;top:0;right:0;bottom:0;overflow:auto;padding:20px 38px 28px;
+  background:radial-gradient(105% 80% at 14% -6%,#203770 0%,#0f1a38 46%,#080d1e 100%)}
+#ui::before{content:"";position:fixed;left:0;top:0;right:0;height:3px;z-index:5;pointer-events:none;
+  background:linear-gradient(90deg,#ff7728 0%,#ffbe5c 32%,#4aa3ff 68%,#8662ff 100%)}
+#ui.leer{display:none}
+#ui.ueber{background:radial-gradient(90% 85% at 50% 25%,rgba(14,24,52,.86) 0%,rgba(5,9,20,.93) 100%)}
+#ui.unten{top:auto;padding:6px 20px;background:rgba(8,14,30,.96);border-top:2px solid rgba(255,184,92,.35)}
+#ui.unten::before{display:none}
+#ui.unten .tast button{padding:0;margin:2px;border-width:2px;border-radius:7px;font-size:.85rem;line-height:1.4rem;box-shadow:none}
+
+/* Kopfleiste & Typografie */
+.leiste{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 4px}
+.marke{display:flex;align-items:baseline;gap:10px}
+.syspill{font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#ffd39a;
+  background:linear-gradient(180deg,rgba(255,152,64,.18),rgba(255,120,40,.08));border:1px solid rgba(255,176,92,.35);
+  border-radius:99px;padding:3px 11px;white-space:nowrap}
+h1{font-size:1.52rem;font-weight:800;letter-spacing:-.01em;margin:0 0 4px}
+h1 b{background:linear-gradient(135deg,#ffb85c 0%,#ff7b33 60%,#ff5938 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:1.18rem;font-weight:700;margin:0 0 8px;color:#f5f8ff}
+p{margin:4px 0 11px;max-width:44em;color:#c0cce6}
+.unter{margin:0 0 12px;color:#9eb0d6;font-size:.92rem}
+.rubrik{font-size:.76rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8fa5d4;margin:12px 2px 4px}
+
+/* Knoepfe & TV-Fokusring */
 .reihe{display:flex;flex-wrap:wrap;margin:0 -6px}
-button{font:inherit;color:#eef2fa;background:#22315a;border:3px solid transparent;border-radius:10px;padding:10px 18px;margin:6px;text-align:left;cursor:pointer;outline:none}
-button small{display:block;color:#aebbd8;font-size:.8rem}
-button.haupt{background:#2c5fb8}button.rot{background:#6e2a35}button.fokus{border-color:#ffb25c;background:#3a5296}button.haupt.fokus{background:#3b78e0}
+button{font:inherit;color:#eef3fc;
+  background:linear-gradient(180deg,#253868 0%,#1a284d 100%);
+  border:3px solid rgba(140,175,245,.14);border-radius:13px;padding:10px 17px;margin:6px;
+  text-align:left;cursor:pointer;outline:none;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 5px 14px rgba(0,0,0,.3);
+  transition:background .1s,border-color .1s,box-shadow .1s}
+button small{display:block;color:#a8b8dc;font-size:.78rem;font-weight:400;margin-top:2px;line-height:1.25}
+button.haupt{background:linear-gradient(180deg,#2f6de0 0%,#204ea8 100%);border-color:rgba(130,185,255,.28);font-weight:600}
+button.haupt small{color:#d5e4ff}
+button.rot{background:linear-gradient(180deg,#7f2e3c 0%,#5d1f2b 100%);border-color:rgba(255,130,145,.2)}
+button.fokus{border-color:#ffbe5c;background:linear-gradient(180deg,#3c5db4 0%,#2a4388 100%);
+  box-shadow:0 0 0 3px rgba(255,186,92,.28),0 9px 22px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.22)}
+button.haupt.fokus{background:linear-gradient(180deg,#4488ff 0%,#2b62c9 100%);border-color:#ffd07a;
+  box-shadow:0 0 0 3px rgba(255,200,108,.34),0 10px 24px rgba(15,45,110,.6),inset 0 1px 0 rgba(255,255,255,.28)}
+button.rot.fokus{background:linear-gradient(180deg,#a43a4c 0%,#7b2534 100%);border-color:#ffbe5c}
+
+/* Start-Kacheln & Spielebibliothek */
 .liste{display:block}.liste button{display:block;width:calc(100% - 12px)}
-.spiele button{width:calc(33.333% - 12px);min-height:4.1rem;overflow:hidden}
-.weiter{display:flex;align-items:center}.weiter img{width:3.2rem;height:2.4rem;margin-right:10px;background:#000;flex:none}
-.klein button{font-size:.85rem;padding:5px 14px;background:#182444}
-.zeile button{display:flex;justify-content:space-between}.zeile span:last-child{color:#ffd49c;text-align:right;padding-left:16px}
+.spiele button{width:calc(33.333% - 12px);min-height:4.2rem;overflow:hidden}
+.spiele button.weiter{width:calc(100% - 12px);min-height:4.7rem;padding:10px 18px;
+  background:linear-gradient(135deg,#2b67d8 0%,#1f4699 55%,#273875 100%)}
+.spiele button.weiter.fokus{background:linear-gradient(135deg,#3e82ff 0%,#2859bf 60%,#314894 100%)}
+.weiter{display:flex;align-items:center}
+.weiter img{width:4.4rem;height:3.3rem;margin-right:14px;background:#000;border-radius:8px;
+  border:1px solid rgba(255,255,255,.24);box-shadow:0 4px 12px rgba(0,0,0,.45);object-fit:cover;flex:none}
+.karte{display:flex;align-items:center;gap:11px;padding:9px 14px}
+.karte img{width:3.3rem;height:2.48rem;border-radius:7px;background:#000;border:1px solid rgba(255,255,255,.18);object-fit:cover;flex:none}
+.karte .ktext{min-width:0;flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+/* Stilisierte 3,5"-Amiga-Diskette fuer Spiele ohne gespeichertes Vorschaubild (kein Textinhalt) */
+.disk{width:2.35rem;height:2.48rem;border-radius:5px 8px 5px 5px;flex:none;position:relative;
+  background:linear-gradient(160deg,#3b5ea8 0%,#243b73 100%);border:1px solid rgba(180,208,255,.28);
+  box-shadow:inset 0 -9px 0 rgba(235,242,255,.88),0 2px 6px rgba(0,0,0,.35)}
+.disk::before{content:"";position:absolute;left:24%;top:0;width:52%;height:34%;border-radius:0 0 3px 3px;
+  background:linear-gradient(90deg,#aebbd4,#dfe7f6 55%,#9aa8c4)}
+.disk::after{content:"";position:absolute;left:18%;bottom:3px;width:64%;height:3px;border-radius:2px;background:#ff8a3c}
+.k-frei{background:linear-gradient(160deg,#2c4c96 0%,#1d3268 100%)}
+
+/* Spielseite & Freie-Spiele-Detailseite: Hero-Karte + Fernbedienungs-Hinweisbox */
+.held{display:flex;align-items:flex-start;gap:16px;padding:14px 18px;margin:2px 0 10px;
+  background:linear-gradient(145deg,rgba(31,49,94,.86),rgba(17,27,54,.92));
+  border:1px solid rgba(145,180,250,.18);border-radius:16px;box-shadow:0 8px 22px rgba(0,0,0,.28)}
+.heldbild{width:6.4rem;height:4.8rem;border-radius:10px;background:#000;object-fit:cover;flex:none;
+  border:1px solid rgba(255,255,255,.22);box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.held .disk{width:3.4rem;height:3.6rem;margin-top:2px}
+.heldinfo{min-width:0;flex:1}
+.heldinfo h1{margin:0 0 3px}
+.heldinfo .meta{margin:0 0 8px;font-size:.84rem;color:#9fb2da;word-break:break-word}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:.73rem;font-weight:600;color:#d6e3ff;background:rgba(15,25,52,.72);
+  border:1px solid rgba(145,180,250,.24);border-radius:99px;padding:2px 10px}
+.chip.ok{color:#ffe0a6;background:rgba(255,158,64,.15);border-color:rgba(255,184,92,.4)}
+.tippbox{background:linear-gradient(90deg,rgba(255,168,76,.14),rgba(42,66,124,.28));
+  border-left:4px solid #ffad4d;border-radius:10px;padding:8px 14px;margin:4px 0 11px;color:#eaf0ff;font-size:.9rem;max-width:46em}
+
+/* Unterseiten, Spielstaende, Tastatur, Toast & Disketten-LED */
+.klein{margin-top:8px}.klein button{font-size:.82rem;padding:5px 14px;background:rgba(20,32,62,.85);border-width:2px;box-shadow:none}
+.klein button.fokus{background:#344e92;border-color:#ffbe5c}
+.zeile button{display:flex;justify-content:space-between;align-items:center}
+.zeile span:last-child{color:#ffd59e;font-weight:600;text-align:right;padding-left:16px}
 .tast button{padding:5px 0;margin:3px;min-width:52px;text-align:center;font-size:.9rem}
-.stand img{display:block;width:8rem;height:6rem;background:#000;margin-bottom:4px}
-#meldung{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:rgba(10,16,34,.94);border:2px solid #ffb25c;border-radius:10px;padding:8px 18px;display:none;max-width:86%}
-#lampe{position:fixed;right:14px;top:12px;font-size:.85rem;color:#b9ffb0;background:rgba(0,0,0,.6);border-radius:8px;padding:2px 10px;display:none}
-@media(max-width:700px){#ui{padding:14px}.spiele button{width:calc(50% - 12px)}}
+.stand button{padding:10px;border-radius:14px}
+.stand img{display:block;width:8.2rem;height:6.15rem;background:#000;border-radius:8px;border:1px solid rgba(255,255,255,.16);margin-bottom:6px;object-fit:cover}
+.hinweiskarte{max-width:38em;background:linear-gradient(145deg,rgba(30,48,92,.9),rgba(17,27,54,.95));
+  border:1px solid rgba(150,185,255,.2);border-radius:18px;padding:20px 24px;margin-top:6px;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+#meldung{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;
+  background:rgba(10,17,36,.95);border:2px solid #ffbe5c;border-radius:12px;padding:8px 18px;
+  box-shadow:0 10px 26px rgba(0,0,0,.55);display:none;max-width:86%;font-weight:500}
+#lampe{position:fixed;right:14px;top:12px;z-index:15;font-size:.78rem;font-weight:700;letter-spacing:.04em;
+  color:#b9ffb0;background:rgba(8,14,28,.78);border:1px solid rgba(140,255,140,.28);border-radius:99px;padding:3px 11px;display:none}
+@media(max-width:700px){#ui{padding:14px}.spiele button{width:calc(50% - 12px)}.spiele button.weiter{width:calc(100% - 12px)}.held{flex-direction:column}}

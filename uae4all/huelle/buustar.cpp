@@ -69,7 +69,13 @@ EMSCRIPTEN_KEEPALIVE void bu_start(int tempo,int auslassen){
   mainMenu_throttle=tempo; mainMenu_frameskip=auslassen; mainMenu_autosave=0; /* sonst loescht uae4all den Merker "beschrieben", bevor die Seite die Diskette sichert */
   char*a[]={(char*)"uae4all"}; real_main(1,a); quit_program=2;
 }
-EMSCRIPTEN_KEEPALIVE void bu_bild(void){ bu_nr++; tonLen=0; m68k_go(1); flush_audio(); DISK_GUI_change(); feld(); lagePruefen(); querPruefen(); }
+extern uae_u8 *extendedkickmemory, *kickmemory;
+static void bu_aros_kbd_platz(void){
+  /* keyboard.device in AROS mit 0x160 statt 0xA8 Bytes anlegen (inkl. ROM-Pruefsumme bei 0x7ffe8), damit Blitz Basic 2 bei +0x106/+0x136 seine Tastenmatrix findet */
+  if(extendedkickmemory&&kickmemory&&memcmp(kickmemory+0x2c715,"keyboard.device",16)==0&&kickmemory[0x2c748]==0&&kickmemory[0x2c749]==0xa8&&kickmemory[0x7ffe8]==0x5b&&kickmemory[0x7ffe9]==0x7e){
+    kickmemory[0x2c748]=0x01;kickmemory[0x2c749]=0x60;kickmemory[0x7ffe8]=0x5a;kickmemory[0x7ffe9]=0xc6;}
+}
+EMSCRIPTEN_KEEPALIVE void bu_bild(void){ bu_nr++; tonLen=0; m68k_go(1); if(bu_nr==1)bu_aros_kbd_platz(); flush_audio(); DISK_GUI_change(); feld(); lagePruefen(); querPruefen(); }
 EMSCRIPTEN_KEEPALIVE char*bu_pixel(void){return gfx_mem;}
 /* Feines Bild: 640 breit bei Hires-Zeilen, bei Zeilensprung zusaetzlich 512 Zeilen aus beiden Halbbildern. 0 = normales Bild (bu_pixel) genuegt. */
 #define BH PREFS_GFX_HEIGHT
@@ -99,7 +105,17 @@ EMSCRIPTEN_KEEPALIVE int bu_motor(void){return gui_data.drive_motor[0]|(gui_data
 EMSCRIPTEN_KEEPALIVE int bu_spur(int l){return gui_data.drive_track[l];}
 EMSCRIPTEN_KEEPALIVE void bu_chip(int kb){chipkb=kb;}
 EMSCRIPTEN_KEEPALIVE void bu_reset(void){uae_reset();}
-EMSCRIPTEN_KEEPALIVE void bu_taste(int c,int an){uae4all_keystate[c]=an;record_key((c<<1)|(an?0:1));}
+static void bu_aros_taste(int c,int an){
+  if(!extendedkickmemory||(unsigned)c>=128)return;
+  uaecptr exec=get_long(4);
+  if((exec<0x400||exec>=0x200000)&&(exec<0xC00000||exec>=0xD00000))return;
+  for(uaecptr n=get_long(exec+0x15e),g=0;n&&g<32;g++){
+    uaecptr s=get_long(n);if(!s)break;uaecptr nm=get_long(n+10);
+    if(nm&&get_long(nm)==0x6b657962&&get_long(nm+4)==0x6f617264){
+      if(get_word(n+18)>=0x146){const int offs[2]={0x106,0x136};for(int k=0;k<2;k++){uaecptr b=n+offs[k]+(c>>3);uae_u8 v=get_byte(b);put_byte(b,an?(v|(1<<(c&7))):(v&~(1<<(c&7))));}}
+      break;}
+    n=s;}}
+EMSCRIPTEN_KEEPALIVE void bu_taste(int c,int an){uae4all_keystate[c]=an;record_key((c<<1)|(an?0:1));bu_aros_taste(c,an);}
 EMSCRIPTEN_KEEPALIVE unsigned bu_peek(unsigned a){return get_long(a);}
 #ifdef BU_SPUR2
 static struct{int b,art;unsigned pc,adr,wert;}merk[65536];static unsigned merkn;int merkbild;

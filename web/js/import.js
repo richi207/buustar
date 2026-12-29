@@ -9,7 +9,7 @@ function zerlegen(datei,zip){let n=datei.replace(/^.*[\\/]/,'').replace(/\.[a-z0
   if(m){nr=zahl(m[1]);s=n.slice(0,m.index);}
   else if((m=/^(.+?)[_-](\d)$/.exec(n))){nr=+m[2];s=m[1];}
   if(nr&&!s.trim())s=(zip||'').replace(/^.*[\\/]/,'').replace(/\.zip$/i,'')||'Diskette';
-  let name=s.replace(/[_]+/g,' ').replace(/\s*[\[(].*$/,'').trim()||n;if(!nr&&zip&&name.length<3)name=zip.replace(/^.*[\\/]/,'').replace(/\.zip$/i,'').replace(/[_]+/g,' ').trim()||name; // em.adf in emeraldMine.zip
+  let name=s.replace(/[_]+/g,' ').replace(/\s*[\[(].*$/,'').trim()||n;if(!nr&&zip&&name.length<3)name=zip.replace(/^.*[\\/]/,'').replace(/\.zip$/i,'').replace(/[_]+/g,' ').trim()||name;
   return{name,nr,schluessel:nr?s.replace(/_/g,' ').trim().toLowerCase():''};}
 const rom=d=>(d.length===262144||d.length===524288)&&d[0]===0x11&&(d[1]===0x11||d[1]===0x14)&&d[2]===0x4e&&d[3]===0xf9;
 const adf=d=>{const k=String.fromCharCode(...d.subarray(0,8));return k==='UAE-1ADF'||k==='UAE--ADF'||(d.length>=880*1024-512&&d.length<=917504&&d.length%512===0);};
@@ -18,12 +18,12 @@ async function einzeln(name,d,aus,zip){const e=endung(name);
   if(d.length>3&&d[0]===0x50&&d[1]===0x4b&&d[2]===3){let n=0;for(const x of Zip.verzeichnis(d)){if(/\/$/.test(x.name)||x.gross>2e6)continue;
       if(['adf','adz','rom','dms','ipf','hdf'].includes(endung(x.name))||SPAETER[endung(x.name)]){n++;await einzeln(x.name,await Zip.lesen(d,x),aus,name);}}
     if(!n)aus.fehler.push([name,'zipLeer']);return;}
-  if(d[0]===31&&d[1]===139)return einzeln(name.replace(/\.gz$/i,'').replace(/\.adz$/i,'.adf'),await Zip.entgz(d),aus);
+  if(d[0]===31&&d[1]===139)return einzeln(name.replace(/\.gz$/i,'').replace(/\.adz$/i,'.adf'),await Zip.entgz(d),aus,zip);
   if(rom(d))return void aus.kicks.push({name:name.replace(/^.*[\\/]/,'').replace(/\.\w+$/,''),daten:d});
   if(String.fromCharCode(...d.subarray(0,11))==='AMIROMTYPE1')return void aus.fehler.push([name,'romVerschluesselt']);
   if(SPAETER[e])return void aus.fehler.push([name,'spaeter',SPAETER[e]]);
   if(d.length>917504&&(e==='adf'||String.fromCharCode(...d.subarray(0,3))==='UAE'))return void aus.fehler.push([name,'zuGross']);
-  if(adf(d))return void aus.disks.push({datei:name.replace(/^.*[\\/]/,''),daten:d,summe:summe(d),...zerlegen(name,zip)});
+  if(adf(d))return void aus.disks.push({datei:name.replace(/^.*[\\/]/,''),daten:d,summe:summe(d),vol:window.Profile?Profile.volName(d):'',...zerlegen(name,zip)});
   aus.fehler.push([name,{hdf:'hdf',lha:'lha',lzx:'lha',dms:'dms',ipf:'ipf'}[e]||'unbekannt']);}
 async function importieren(files){const aus={disks:[],kicks:[],fehler:[],spiele:[]};
   for(const f of files){try{
@@ -37,9 +37,13 @@ async function importieren(files){const aus={disks:[],kicks:[],fehler:[],spiele:
   for(const d of aus.disks){let s=d.nr&&alle.find(x=>x.schluessel===d.schluessel&&!x.disks.some(y=>y.nr===d.nr));
     const gleich=alle.find(x=>x.disks.some(y=>y.summe===d.summe));
     if(gleich){if(!aus.spiele.includes(gleich))aus.spiele.push(gleich);continue;}
-    if(!s){s={id:Speicher.id(),name:d.name,schluessel:d.schluessel,disks:[],einst:{},tasten:{},zeit:Date.now()};alle.push(s);}
-    const fr=(window.FREI||[]).find(x=>x.summe===d.summe);if(fr&&!s.disks.length){s.name=fr.name;s.einst=Object.assign({kick:'aros'},fr.einst);s.tasten={joy:Object.assign({},fr.tasten)};s.vor=fr.vor;}
-    const id=Speicher.id();await Speicher.setz('dateien',id,d.daten);s.disks.push({id,name:d.datei,nr:d.nr,summe:d.summe});s.disks.sort((a,b)=>a.nr-b.nr);
+    const neu=!s;if(neu){s={id:Speicher.id(),name:d.name,schluessel:d.schluessel,disks:[],einst:{},tasten:{},zeit:Date.now()};alle.push(s);}
+    const fr=(window.FREI||[]).find(x=>x.summe===d.summe);
+    if(fr&&!s.disks.length){s.name=fr.name;s.einst=Object.assign({kick:'aros'},fr.einst);s.tasten={joy:Object.assign({},fr.tasten)};s.vor=fr.vor;}
+    const id=Speicher.id();await Speicher.setz('dateien',id,d.daten);
+    const dk={id,name:d.datei,nr:d.nr,summe:d.summe};if(d.vol)dk.vol=d.vol;
+    s.disks.push(dk);s.disks.sort((a,b)=>a.nr-b.nr);
+    if(!fr&&neu&&window.Profile){const pr=Profile.erkennen(s.disks,s.name);if(pr)Profile.anwenden(s,pr,false);else s.profil='';}
     await Speicher.setz('spiele',s.id,s);if(!aus.spiele.includes(s))aus.spiele.push(s);}
   return aus;}
 window.Import={importieren,zerlegen};

@@ -49,6 +49,7 @@ class Steuerung{
   constructor(M,einst,karte,sonder){Object.assign(this,{M,einst,karte,sonder});this.akt=new Map();this.lang=new Map();this.fest=0;this.dauer=false;this.n=0;this.mv=0;this.klick=0;}
   /* halten: false, 'lr' (nur links und rechts) oder 'alle'. frei = echtes Gamepad, dort rastet nichts ein */
   start(a,frei){if(!a)return;if(a[0]==='s')return this.sonder(a);
+    if(a==='m1'){this.klick=10;return;}
     if(a==='dauer'){this.dauer=!this.dauer;return this.sonder(this.dauer?'x:dauerAn':'x:dauerAus');}
     const h=this.einst.halten;if(JOY[a]&&frei)this.fest=0;else if(JOY[a]&&h&&(h!=='lr'||a==='j:l'||a==='j:r')&&this.einst.modus!=='maus'){this.fest=this.fest===JOY[a]?0:JOY[a];this.festSeit=this.n;return;}
     const x=this.akt.get(a);if(x){if(x.aus)x.pause=2;x.ref++;x.aus=false;return;}this.akt.set(a,{ref:1,seit:this.n,aus:false});if(a[0]==='t')this.M._bu_taste(parseInt(a.slice(2),16),1);}
