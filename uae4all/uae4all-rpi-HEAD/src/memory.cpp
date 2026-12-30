@@ -1,4 +1,4 @@
-/* Modified by Bruuxer for Buustar, December 2026: extra memory, Kickstart loading. GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: extra memory, Kickstart loading, Gayle IDE hardfile banks. GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
@@ -1284,6 +1284,12 @@ void memory_reset (void)
     dbg("map_banks : clock_bank");
 #endif
     map_banks (&clock_bank, 0xDC, 1, 0);
+    extern int bu_hdf_aktiv(void);
+    extern addrbank bu_gayle_bank, bu_gayle_id_bank;
+    if (bu_hdf_aktiv()) {
+	map_banks (&bu_gayle_bank, 0xDA, 1, 0);
+	map_banks (&bu_gayle_id_bank, 0xDE, 1, 0);
+    }
 
     /* @@@ Does anyone have a clue what should be in the 0x200000 - 0xA00000
      * range on an Amiga without expansion memory?  */

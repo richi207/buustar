@@ -5,8 +5,8 @@ const c=document.getElementById('bild');let g,tw=0,ctx,gain,prog;
 function gl(w,h){if(g&&!g.isContextLost()&&tw===w)return;g=c.getContext('webgl',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false});if(!g)throw Error('webgl');tw=w;
   const sh=(t,q)=>{const x=g.createShader(t);g.shaderSource(x,q);g.compileShader(x);return x;};prog=g.createProgram();
   g.attachShader(prog,sh(g.VERTEX_SHADER,'attribute vec2 p;varying highp vec2 v;uniform float zeilen;uniform vec2 quer;void main(){v=vec2(quer.x+(p.x*.5+.5)*quer.y,(.5-p.y*.5)*zeilen);gl_Position=vec4(p,0,1);}'));
-  // scharfe Pixel mit weicher Kante, damit krumme Vergroesserung nicht flimmert
-  g.attachShader(prog,sh(g.FRAGMENT_SHADER,'precision highp float;varying highp vec2 v;uniform sampler2D t;uniform vec2 gr,mal;void main(){vec2 q=v*gr,f=floor(q)+.5;vec2 e=q-f;vec2 k=sign(e)*max(abs(e)-(.5-.5/mal),0.)*mal;gl_FragColor=texture2D(t,(f+k)/gr);}'));
+  // scharfe Pixel mit weicher Kante + optionalem CRT-Scanline-Effekt ohne CPU-Last
+  g.attachShader(prog,sh(g.FRAGMENT_SHADER,'precision highp float;varying highp vec2 v;uniform sampler2D t;uniform vec2 gr,mal;uniform float crt;void main(){vec2 q=v*gr,f=floor(q)+.5;vec2 e=q-f;vec2 k=sign(e)*max(abs(e)-(.5-.5/mal),0.)*mal;vec3 col=texture2D(t,(f+k)/gr).rgb;if(crt>0.0){col*=1.0-crt*(0.5-0.5*cos(v.y*gr.y*6.2831853));}gl_FragColor=vec4(col,1.0);}'));
   g.linkProgram(prog);g.useProgram(prog);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   const l=g.getAttribLocation(prog,'p');g.enableVertexAttribArray(l);g.vertexAttribPointer(l,2,g.FLOAT,false,0,0);g.bindTexture(g.TEXTURE_2D,g.createTexture());
   for(const [a,b] of [[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(g.TEXTURE_2D,a,b);}
@@ -27,16 +27,24 @@ function ringAn(){const L=R*2,b=ctx.createBuffer(2,L,R),q=ctx.createBufferSource
 const ringTeil=(p,n,f)=>{let i=((p-ring.s0)%ring.L+ring.L)%ring.L,o=0;while(n>0){const m=Math.min(n,ring.L-i);f(i,m,o);o+=m;n-=m;i=0;}};
 const ringLeer=(p,n)=>ringTeil(p,Math.min(n,ring.L),(i,m)=>{ring.l.fill(0,i,i+m);ring.r.fill(0,i,i+m);});
 class Amiga{
-  constructor(){this.laeuft=false;this.schnell=false;this.raf=0;this.df=[null,null];this.neu=()=>{};this.vor=0;this.fertig=()=>{};this.probe=new Float32Array(4096);this.rest=0;this.letzt=0;this.pos=0;this.wartet=[];this.versatz=[];this.ut=-1;this.un=0;this.front=0;this.nr=0;this.stat={b:0,last:0,leer:0,t:0};}
+  constructor(){this.laeuft=false;this.schnell=false;this.raf=0;this.df=[null,null];this.hdfId=null;this.crtVal=0;this.neu=()=>{};this.vor=0;this.fertig=()=>{};this.probe=new Float32Array(4096);this.rest=0;this.letzt=0;this.pos=0;this.wartet=[];this.versatz=[];this.ut=-1;this.un=0;this.front=0;this.nr=0;this.stat={b:0,last:0,leer:0,t:0};}
   /* Alles lesen und auspacken, bevor eine laufende Partie endet. kick: Uint8Array oder null (AROS). stand: gepacktes Abbild oder null */
-  static async vorbereiten({kick,speicher,stand}){if(!stand&&kick)return {kick,speicher};let roh;if(stand){try{roh=await Zip.entgz(stand);}catch(e){}if(!roh||!Abbild.passt(roh))throw Error(t('standKaputt'));}else roh=await Zip.entgz(await hol('kern/aros.abb?v='+KERN));return {roh};}
-  async bereit({kick,speicher,roh}){const M=this.M=await Buustar({locateFile:f=>'kern/'+f+'?v='+KERN,print(){},printErr(){}});
-    if(roh)Abbild.auspacken(roh,M.HEAPU8);
-    else{M.FS.writeFile('/kick.rom',kick);const g=speicher==='1m';M._bu_chip(g?1024:512);M._bu_speicher(g?1024:512);M._bu_start(0,0);}
+  static async vorbereiten({kick,speicher,hdf,stand}){if(!stand&&kick)return {kick,speicher,hdf};let roh,arosRom;
+    if(stand){try{roh=await Zip.entgz(stand);}catch(e){}if(!roh||!Abbild.passt(roh))throw Error(t('standKaputt'));return {roh,hdf};}
+    if(hdf||speicher==='2m'){arosRom=await Zip.entgz(await hol('kern/aros.romz?v='+KERN));return {arosRom,speicher:speicher==='512'?'1m':(speicher||'2m'),hdf};}
+    roh=await Zip.entgz(await hol('kern/aros.abb?v='+KERN));return {roh};}
+  async bereit({kick,arosRom,speicher,hdf,roh}){const M=this.M=await Buustar({locateFile:f=>'kern/'+f+'?v='+KERN,print(){},printErr(){}});
+    if(hdf){M.FS.writeFile('/dh0.hdf',hdf.daten);this.hdfId=hdf.id;if(!roh)M.FS.writeFile('/df0.adf',new Uint8Array(901120));const p=M.stringToNewUTF8('/dh0.hdf');M._bu_hdf(p);M._free(p);}
+    if(roh){Abbild.auspacken(roh,M.HEAPU8);}
+    else if(arosRom){M.FS.writeFile('/kick.rom',arosRom.subarray(0,524288));M.FS.writeFile('/ext.rom',arosRom.subarray(524288));
+      const c2=speicher==='2m';M._bu_chip(c2?2048:1024);M._bu_speicher(1024);M._bu_start(0,0);}
+    else{M.FS.writeFile('/kick.rom',kick);const c2=speicher==='2m',g=speicher==='1m';M._bu_chip(c2?2048:g?1024:512);M._bu_speicher(c2||g?1024:512);M._bu_start(0,0);}
     this.w=M._bu_breite();this.voll=M._bu_hoehe();this.h=M._bu_sicht();gl(this.w,this.h);return this;}
   diskette(lw,daten,wer){const M=this.M,n='/d'+(++this.nr)+'.adf';M.FS.writeFile(n,daten);const p=M.stringToNewUTF8(n);M._bu_disk(lw,p);M._free(p);this.df[lw]=wer;
     this.alt=(this.alt||[]);this.alt.push(n);if(this.alt.length>4)try{M.FS.unlink(this.alt.shift());}catch(e){}}
   beschrieben(lw){const M=this.M;if(!M._bu_diskinfo(lw,1)||M._bu_diskinfo(lw,3))return null;const p=M._bu_diskmem(lw),n=M._bu_diskinfo(lw,0);if(!p||!n)return null;M._bu_diskinfo(lw,2);return M.HEAPU8.slice(p,p+n);}
+  hdfBeschrieben(){const M=this.M;if(!this.hdfId||!M._bu_hdf_dirty||!M._bu_hdf_dirty(0))return null;M._bu_hdf_dirty(1);try{return new Uint8Array(M.FS.readFile('/dh0.hdf'));}catch(e){return null;}}
+  setCrt(art){this.crtVal=art==='stark'?0.34:art==='fein'?0.18:0;if(g&&prog){g.uniform1f(g.getUniformLocation(prog,'crt'),this.crtVal);if(this.M)this.malen();}}
   async einfrieren(){return Zip.gz(Abbild.packen(this.M.HEAPU8));}
   /* Mehr als 256 Zeilen (Overscan): Bild etwas schmaler, damit die Pixel gleich bleiben */
   passen(art,unten=0){this.wie=[art,unten];this.h=this.M._bu_sicht();this.b=this.M._bu_schau();this.li=this.M._bu_links();const W=innerWidth,H=innerHeight-unten,z=this.zeilen=art==='gross'?204:this.h,m=(art==='gross'?1:256/this.h)*this.b/320;let w=H*4/3*m,h=H;if(art==='breit')w=Math.min(W,H*16/9);if(w>W){h=h*W/w;w=W;}
@@ -44,7 +52,7 @@ class Amiga{
   /* Aktueller Ausschnitt: ganze Zeilen (352 breit, bei hoher Aufloesung doppelt), meist 256 Zeilen, bei Zeilensprung 512. Quer beschneidet erst das Zeichnen: li, b */
   inhalt(){const M=this.M,f=M._bu_fein(),o=M._bu_oben(),h=M._bu_sicht();if(!f)return {p:(M._bu_pixel()>>1)+o*this.w,w:this.w,h};const k=M._bu_feinhoehe()/this.voll;return {p:(f>>1)+o*k*this.w*2,w:this.w*2,h:h*k};}
   malen(){if(this.wie&&(this.M._bu_sicht()!==this.h||this.M._bu_schau()!==this.b||this.M._bu_links()!==this.li))return this.passen(...this.wie);const i=this.inhalt();if(this.tb!==i.w||this.th!==i.h){this.tb=i.w;this.th=i.h;const u=n=>g.getUniformLocation(prog,n),z=this.zeilen||this.h;
-      g.uniform1f(u('zeilen'),z/this.h);g.uniform2f(u('quer'),this.li/this.w,this.b/this.w);g.uniform2f(u('gr'),i.w,i.h);g.uniform2f(u('mal'),Math.max(1,c.width/(i.w*this.b/this.w)),Math.max(1,c.height/(z*i.h/this.h)));}
+      g.uniform1f(u('zeilen'),z/this.h);g.uniform2f(u('quer'),this.li/this.w,this.b/this.w);g.uniform2f(u('gr'),i.w,i.h);g.uniform2f(u('mal'),Math.max(1,c.width/(i.w*this.b/this.w)),Math.max(1,c.height/(z*i.h/this.h)));g.uniform1f(u('crt'),this.crtVal||0);}
     g.texImage2D(g.TEXTURE_2D,0,g.RGB,i.w,i.h,0,g.RGB,g.UNSIGNED_SHORT_5_6_5,this.M.HEAPU16.subarray(i.p,i.p+i.w*i.h));g.drawArrays(g.TRIANGLE_STRIP,0,4);}
   vorschau(){const M=this.M,a=document.createElement('canvas');a.width=160;a.height=120;const b=document.createElement('canvas');const {w:W,h:Q,p}=this.inhalt();b.width=W;b.height=Q;const x=b.getContext('2d'),i=x.createImageData(W,Q),d=i.data,H=this.M.HEAPU16;
     for(let k=0;k<W*Q;k++){const v=H[p+k];d[k*4]=(v>>11)*8.2;d[k*4+1]=((v>>5)&63)*4.05;d[k*4+2]=(v&31)*8.2;d[k*4+3]=255;}x.putImageData(i,0,0);const y=a.getContext('2d');y.drawImage(b,W*M._bu_links()/this.w,0,W*M._bu_schau()/this.w,Q,0,0,160,120);return a.toDataURL('image/jpeg',.7);}

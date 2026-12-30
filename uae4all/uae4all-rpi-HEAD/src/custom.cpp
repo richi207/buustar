@@ -1,4 +1,4 @@
-/* Modified by Bruuxer for Buustar, December 2026: copper rule, SERDATR, interlace, picture position. GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: copper rule, SERDATR, interlace, picture position, ECS Agnus 2MB VPOSR. GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
@@ -1802,9 +1802,7 @@ static __inline__ uae_u16 ADKCONR (void)
 }
 static __inline__ uae_u16 VPOSR (void)
 {
-    unsigned int csbit = 0;
-    csbit |= 0;
-    csbit |= 0;
+    unsigned int csbit = (allocated_chipmem > 0x100000) ? 0x2000 : 0; /* Buustar: ECS Agnus bit for 2MB Chip RAM */
     return (vpos >> 8) | lof | csbit;
 }
 static _INLINE_ void VPOSW (uae_u16 v)
@@ -3389,6 +3387,8 @@ static void hsync_handler (void)
     /* Using 0x8A makes sure that we don't accidentally trip over the
        modified_regtypes check.  */
     update_current_hpos();
+    extern int bu_ide_pend; extern void bu_ide_irq(void);
+    if (bu_ide_pend && !--bu_ide_pend) bu_ide_irq();
     sync_copper_with_cpu (maxhpos, 0, 0x8A);
 
     finish_decisions ();

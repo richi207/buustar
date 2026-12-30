@@ -10,7 +10,7 @@ Buustar contains no commercial games and no Commodore Kickstart. Users load thei
 GNU General Public License, version 2 (see `LICENSE`), without any warranty.
 
 - **Emulator:** UAE, © Bernd Schmidt and others; uae4all, © Chui, Chips and others
-  (https://github.com/Chips-fr/uae4all-rpi). Changed by Bruuxer in December 2026. Every changed file says so in its first line.
+  (https://github.com/Chips-fr/uae4all-rpi). Changed by Bruuxer in December 2026 (including WebAssembly wrapper, AROS BltBitMap & InitResident compatibility fixes, 2 MB ECS Chip RAM, Gayle IDE HDF hardfile support, and optional 2-player joystick port). Every changed file says so in its first line.
 - **Operating system:** AROS, © The AROS Development Team, AROS Public License (`web/AROS-LICENSE.txt`).
   `uae4all/aros/kick.rom` and `ext.rom` are unmodified AROS builds (version 51.5, 4 January 2023).
   AROS source code: https://github.com/aros-development-team/AROS

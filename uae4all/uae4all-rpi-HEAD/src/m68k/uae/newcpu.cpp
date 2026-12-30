@@ -1,4 +1,4 @@
-/* Modified by Bruuxer for Buustar, December 2026: leave the CPU loop once per frame, crash guard, AROS compatibility shims. GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: leave the CPU loop once per frame, crash guard, AROS compatibility shims (LVO base, WaitBOVP, native BltBitMap, InitResident guard). GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
@@ -252,17 +252,136 @@ static void bu_fix_lvo_base(uae_u32 opcode)
 }
 static unsigned long REGPARAM2 bu_op_jsr_an(uae_u32 opcode) { bu_fix_lvo_base(opcode); return (*bu_orig_jsr_an[opcode & 7])(opcode); }
 static unsigned long REGPARAM2 bu_op_jmp_an(uae_u32 opcode) { bu_fix_lvo_base(opcode); return (*bu_orig_jmp_an[opcode & 7])(opcode); }
+static inline int bu_is_gfxlib(uaecptr base)
+{
+    if (!bu_is_ram(base) || (base & 1) || get_byte(base + 8) != 9) return 0;
+    uaecptr nm = get_long(base + 10);
+    if ((nm & 1) || (!bu_is_ram(nm) && !bu_is_aros_rom(nm))) return 0;
+    return get_long(nm) == 0x67726170 && get_long(nm + 4) == 0x68696373;
+}
 static inline int bu_is_waitbovp(void)
 {
     if (!extendedkickmemory || bu_is_aros_rom(m68k_getpc())) return 0;
     if ((uae_s32)(uae_s16)get_word(m68k_getpc() + 2) != -480) return 0;
-    uaecptr base = _68k_areg(6);
-    if (!bu_is_ram(base) || (base & 1)) return 0;
-    uaecptr nm = get_long(base + 10);
-    return nm && get_long(nm) == 0x67726170 && get_long(nm + 4) == 0x68696373;
+    return bu_is_gfxlib(_68k_areg(6));
+}
+/* Native-speed planar graphics.library/BltBitMap (-30) for AROS: AROS 68k falls back to a
+   pixel-by-pixel C loop taking hundreds of frames per screen, freezing AMOS/Intuition games. */
+static inline int bu_plane_ok(uaecptr p, uae_u32 need)
+{
+    if (p == 0 || p == 0xFFFFFFFFu) return 1;
+    if (p >= 0x400 && p + need <= allocated_chipmem) return 1;
+    if (allocated_bogomem && p >= 0xC00000 && p + need <= 0xC00000 + allocated_bogomem) return 1;
+    return 0;
+}
+static int bu_fast_bltbitmap(void)
+{
+    if (!extendedkickmemory) return 0;
+    if ((uae_s32)(uae_s16)get_word(m68k_getpc() + 2) != -30) return 0;
+    if (!bu_is_gfxlib(_68k_areg(6))) return 0;
+    uaecptr sbm = _68k_areg(0), dbm = _68k_areg(1);
+    if (!bu_is_ram(sbm) || !bu_is_ram(dbm) || (sbm & 1) || (dbm & 1)) return 0;
+    int xs = (uae_s16)(_68k_dreg(0) & 0xFFFF), ys = (uae_s16)(_68k_dreg(1) & 0xFFFF);
+    int xd = (uae_s16)(_68k_dreg(2) & 0xFFFF), yd = (uae_s16)(_68k_dreg(3) & 0xFFFF);
+    int w = (uae_s16)(_68k_dreg(4) & 0xFFFF), h = (uae_s16)(_68k_dreg(5) & 0xFFFF);
+    uae_u8 minterm = (uae_u8)(_68k_dreg(6) & 0xFF), mask = (uae_u8)(_68k_dreg(7) & 0xFF);
+    if (w <= 0 || h <= 0 || w > 2048 || h > 2048 || xs < 0 || ys < 0 || xd < 0 || yd < 0) return 0;
+    int sbpr = get_word(sbm), srows = get_word(sbm + 2), sflg = get_byte(sbm + 4), sdep = get_byte(sbm + 5);
+    int dbpr = get_word(dbm), drows = get_word(dbm + 2), dflg = get_byte(dbm + 4), ddep = get_byte(dbm + 5);
+    if (!sbpr || !dbpr || sdep == 0 || ddep == 0 || sdep > 8 || ddep > 8) return 0;
+    if ((sflg & 0x84) || (dflg & 0x84)) return 0;
+    if (xs + w > sbpr * 8 || ys + h > srows || xd + w > dbpr * 8 || yd + h > drows) return 0;
+    int planes = ddep < 8 ? ddep : 8;
+    uae_u32 sneed = (uae_u32)(ys + h) * (uae_u32)sbpr, dneed = (uae_u32)(yd + h) * (uae_u32)dbpr;
+    uaecptr sp[8], dp[8];
+    for (int p = 0; p < planes; p++) {
+	if (!(mask & (1 << p))) continue;
+	sp[p] = (p < sdep) ? get_long(sbm + 8 + p * 4) : 0;
+	dp[p] = get_long(dbm + 8 + p * 4);
+	if (!bu_plane_ok(sp[p], sneed) || dp[p] == 0 || dp[p] == 0xFFFFFFFFu || !bu_plane_ok(dp[p], dneed)) return 0;
+    }
+    int m11 = (minterm >> 7) & 1, m10 = (minterm >> 6) & 1, m01 = (minterm >> 5) & 1, m00 = (minterm >> 4) & 1;
+    int ydir = (sbm == dbm && yd > ys) ? -1 : 1;
+    int y0 = ydir > 0 ? 0 : h - 1, y1 = ydir > 0 ? h : -1;
+    uae_u8 srow[260];
+    int copied = 0;
+    for (int p = 0; p < planes; p++) {
+	if (!(mask & (1 << p))) continue;
+	copied++;
+	uaecptr sptr = sp[p], dptr = dp[p];
+	int xsb = xs >> 3, xss = xs & 7, xdb = xd >> 3, xds = xd & 7;
+	int sbytes = ((xss + w + 7) >> 3);
+	int dbytes = ((xds + w + 7) >> 3);
+	for (int y = y0; y != y1; y += ydir) {
+	    uaecptr sa = sptr + (uae_u32)(ys + y) * (uae_u32)sbpr + xsb;
+	    uaecptr da = dptr + (uae_u32)(yd + y) * (uae_u32)dbpr + xdb;
+	    /* Read source row bits into srow[], shifted to align with xds */
+	    if (sptr == 0) {
+		memset(srow, 0, dbytes);
+	    } else if (sptr == 0xFFFFFFFFu) {
+		memset(srow, 0xFF, dbytes);
+	    } else if (xss == xds) {
+		for (int i = 0; i < dbytes; i++) srow[i] = get_byte(sa + i);
+	    } else {
+		/* Gather source bytes shifted so bit (xs+k) lands at bit (xds+k) in srow[] */
+		for (int i = 0; i < dbytes; i++) srow[i] = 0;
+		for (int k = 0; k < w; ) {
+		    int sb = (xs + k) >> 3, sbit = 7 - ((xs + k) & 7);
+		    int db = (xds + k) >> 3, dbit = 7 - ((xds + k) & 7);
+		    int take = w - k;
+		    if (sbit + 1 < take) take = sbit + 1;
+		    if (dbit + 1 < take) take = dbit + 1;
+		    uae_u8 sv = (get_byte(sptr + (uae_u32)(ys + y) * (uae_u32)sbpr + sb) >> (sbit + 1 - take)) & ((1 << take) - 1);
+		    srow[db] |= (uae_u8)(sv << (dbit + 1 - take));
+		    k += take;
+		}
+	    }
+	    /* Apply minterm & write destination bytes with edge bitmasks */
+	    for (int i = 0; i < dbytes; i++) {
+		uae_u8 em = 0xFF;
+		if (i == 0) em &= (uae_u8)(0xFF >> xds);
+		if (i == dbytes - 1) { int rem = (xds + w) & 7; if (rem) em &= (uae_u8)(0xFF << (8 - rem)); }
+		uae_u8 b = srow[i];
+		uae_u8 c = (em == 0xFF && (minterm == 0xC0 || minterm == 0x00 || minterm == 0xF0 || minterm == 0x30)) ? 0 : get_byte(da + i);
+		uae_u8 res;
+		if (minterm == 0xC0) res = b;
+		else if (minterm == 0x00) res = 0;
+		else if (minterm == 0xF0) res = 0xFF;
+		else if (minterm == 0x30) res = (uae_u8)~b;
+		else if (minterm == 0x60) res = b ^ c;
+		else if (minterm == 0xE0) res = b | c;
+		else if (minterm == 0x80) res = b & c;
+		else {
+		    res = 0;
+		    if (m11) res |= (b & c);
+		    if (m10) res |= (b & (uae_u8)~c);
+		    if (m01) res |= ((uae_u8)~b & c);
+		    if (m00) res |= ((uae_u8)~b & (uae_u8)~c);
+		}
+		if (em == 0xFF) put_byte(da + i, res);
+		else put_byte(da + i, (c & (uae_u8)~em) | (res & em));
+	    }
+	}
+    }
+    _68k_dreg(0) = copied;
+    return 1;
 }
 static unsigned long REGPARAM2 bu_op_jsr_a6(uae_u32 opcode)
 {
+    /* AROS InitResident (0xF89464/7E/8A) keeps SysBase in D3 across disk library Init;
+       AmigaOS disk libraries (asl/diskfont/mathtrans) can clobber D3 -> A6 != SysBase! */
+    if (extendedkickmemory) {
+	uaecptr pc = m68k_getpc();
+	if (pc == 0xF89464 || pc == 0xF8947E || pc == 0xF8948A) {
+	    uaecptr ex = get_long(4);
+	    if (_68k_areg(6) != ex && bu_is_ram(ex)) _68k_areg(6) = ex;
+	}
+    }
+    if (bu_fast_bltbitmap()) {
+	m68k_setpc(m68k_getpc() + 4);
+	fill_prefetch_0();
+	return 20;
+    }
     if (bu_is_waitbovp()) {
 	unsigned long cyc = (*bu_orig_jsr_a6)(opcode);
 	m68k_setpc(_68k_areg(6) - 270);
@@ -272,6 +391,13 @@ static unsigned long REGPARAM2 bu_op_jsr_a6(uae_u32 opcode)
 }
 static unsigned long REGPARAM2 bu_op_jmp_a6(uae_u32 opcode)
 {
+    if (bu_fast_bltbitmap()) {
+	uaecptr ret = get_long(_68k_areg(7));
+	_68k_areg(7) += 4;
+	m68k_setpc(ret);
+	fill_prefetch_0();
+	return 20;
+    }
     if (bu_is_waitbovp()) {
 	unsigned long cyc = (*bu_orig_jmp_a6)(opcode);
 	m68k_setpc(_68k_areg(6) - 270);
