@@ -1,4 +1,4 @@
-
+/* Modified by Bruuxer for Buustar, December 2026: AGA BPLCON4 playfield palette XOR. GNU GPL 2. */
 static void LNAME (int dpix, int stoppos)
 {
 
@@ -67,9 +67,17 @@ static void LNAME (int dpix, int stoppos)
 	    }
 
 #else
-	while (dpix < stoppos) {
-	    buf[dpix++]= (colors_for_drawing.acolors[pixdata.apixels[spix]]);
-	    spix += SRC_INC;
+	if (bplxor) {
+	    const uae_u8 xv = bplxor;
+	    while (dpix < stoppos) {
+		buf[dpix++] = (colors_for_drawing.acolors[pixdata.apixels[spix] ^ xv]);
+		spix += SRC_INC;
+	    }
+	} else {
+	    while (dpix < stoppos) {
+		buf[dpix++] = (colors_for_drawing.acolors[pixdata.apixels[spix]]);
+		spix += SRC_INC;
+	    }
 	}
 #endif
     src_pixel = (int)spix;

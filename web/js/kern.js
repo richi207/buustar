@@ -29,17 +29,18 @@ const ringLeer=(p,n)=>ringTeil(p,Math.min(n,ring.L),(i,m)=>{ring.l.fill(0,i,i+m)
 class Amiga{
   constructor(){this.laeuft=false;this.schnell=false;this.raf=0;this.df=[null,null];this.hdfId=null;this.crtVal=0;this.neu=()=>{};this.vor=0;this.fertig=()=>{};this.probe=new Float32Array(4096);this.rest=0;this.letzt=0;this.pos=0;this.wartet=[];this.versatz=[];this.ut=-1;this.un=0;this.front=0;this.nr=0;this.stat={b:0,last:0,leer:0,t:0};}
   /* Alles lesen und auspacken, bevor eine laufende Partie endet. kick: Uint8Array oder null (AROS). stand: gepacktes Abbild oder null */
-  static async vorbereiten({kick,speicher,cpu,hdf,stand}){if(!stand&&kick)return {kick,speicher,cpu,hdf};let roh,arosRom;
-    if(stand){try{roh=await Zip.entgz(stand);}catch(e){}if(!roh||!Abbild.passt(roh))throw Error(t('standKaputt'));return {roh,cpu,hdf};}
-    if(hdf||speicher==='2m'||cpu==='020'){arosRom=await Zip.entgz(await hol('kern/aros.romz?v='+KERN));return {arosRom,speicher:speicher==='512'?'1m':(speicher||'2m'),cpu,hdf};}
-    roh=await Zip.entgz(await hol('kern/aros.abb?v='+KERN));return {roh,cpu};}
-  async bereit({kick,arosRom,speicher,cpu,hdf,roh}){const M=this.M=await Buustar({locateFile:f=>'kern/'+f+'?v='+KERN,print(){},printErr(){}});
-    if(M._bu_cpu)M._bu_cpu(cpu==='020'?2:0);
+  static async vorbereiten({kick,speicher,cpu,aga,hdf,stand}){if(!stand&&kick)return {kick,speicher,cpu,aga,hdf};let roh,arosRom;
+    if(stand){try{roh=await Zip.entgz(stand);}catch(e){}if(!roh||!Abbild.passt(roh))throw Error(t('standKaputt'));return {roh,cpu,aga,hdf};}
+    if(hdf||aga||speicher==='2m'||speicher==='6m'||cpu==='020'){arosRom=await Zip.entgz(await hol('kern/aros.romz?v='+KERN));return {arosRom,speicher:speicher==='512'?'1m':(speicher||(aga?'6m':'2m')),cpu:aga?'020':cpu,aga,hdf};}
+    roh=await Zip.entgz(await hol('kern/aros.abb?v='+KERN));return {roh,cpu,aga};}
+  async bereit({kick,arosRom,speicher,cpu,aga,hdf,roh}){const M=this.M=await Buustar({locateFile:f=>'kern/'+f+'?v='+KERN,print(){},printErr(){}});
+    if(M._bu_aga_set)M._bu_aga_set(aga?1:0);
+    if(M._bu_cpu)M._bu_cpu((aga||cpu==='020')?2:0);
     if(hdf){M.FS.writeFile('/dh0.hdf',hdf.daten);this.hdfId=hdf.id;if(!roh)M.FS.writeFile('/df0.adf',new Uint8Array(901120));const p=M.stringToNewUTF8('/dh0.hdf');M._bu_hdf(p);M._free(p);}
-    if(roh){Abbild.auspacken(roh,M.HEAPU8);if(M._bu_cpu)M._bu_cpu(cpu==='020'?2:0);}
+    if(roh){Abbild.auspacken(roh,M.HEAPU8);}
     else if(arosRom){M.FS.writeFile('/kick.rom',arosRom.subarray(0,524288));M.FS.writeFile('/ext.rom',arosRom.subarray(524288));
-      const c2=speicher==='2m';M._bu_chip(c2?2048:1024);M._bu_speicher(1024);M._bu_start(0,0);}
-    else{M.FS.writeFile('/kick.rom',kick);const c2=speicher==='2m',g=speicher==='1m';M._bu_chip(c2?2048:g?1024:512);M._bu_speicher(c2||g?1024:512);M._bu_start(0,0);}
+      const f4=speicher==='6m',c2=f4||speicher==='2m';M._bu_chip(c2?2048:1024);M._bu_speicher(f4?0:1024);if(M._bu_fast)M._bu_fast(f4?4096:0);M._bu_start(0,0);}
+    else{M.FS.writeFile('/kick.rom',kick);const f4=speicher==='6m',c2=f4||speicher==='2m',g=speicher==='1m';M._bu_chip(c2?2048:g?1024:512);M._bu_speicher(f4?0:(c2||g?1024:512));if(M._bu_fast)M._bu_fast(f4?4096:0);M._bu_start(0,0);}
     this.w=M._bu_breite();this.voll=M._bu_hoehe();this.h=M._bu_sicht();gl(this.w,this.h);return this;}
   diskette(lw,daten,wer){const M=this.M,n='/d'+(++this.nr)+'.adf';M.FS.writeFile(n,daten);const p=M.stringToNewUTF8(n);M._bu_disk(lw,p);M._free(p);this.df[lw]=wer;
     this.alt=(this.alt||[]);this.alt.push(n);if(this.alt.length>4)try{M.FS.unlink(this.alt.shift());}catch(e){}}

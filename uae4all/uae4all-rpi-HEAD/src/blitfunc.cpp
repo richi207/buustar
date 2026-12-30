@@ -1,3 +1,4 @@
+/* Modified by Bruuxer for Buustar, December 2026: 2 MB Chip RAM blitter mask. GNU GPL 2. */
 #include "sysconfig.h"
 #include "sysdeps.h"
 #include "config.h"
@@ -15,8 +16,8 @@
 #define _CHIPMEM_WGET(PT) CHIPMEM_WGET(PT)
 #define _CHIPMEM_WPUT(PT,DA) CHIPMEM_WPUT(PT,DA)
 #else
-#define _CHIPMEM_WGET(PT) CHIPMEM_WGET((PT)&0x000FFFFF)
-#define _CHIPMEM_WPUT(PT,DA) CHIPMEM_WPUT((PT)&0x000FFFFF,DA)
+#define _CHIPMEM_WGET(PT) CHIPMEM_WGET((PT)&chipmem_mask)
+#define _CHIPMEM_WPUT(PT,DA) CHIPMEM_WPUT((PT)&chipmem_mask,DA)
 #endif
 
 

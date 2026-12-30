@@ -280,7 +280,7 @@ void retro_audiocb(signed short*b,int n){
 }
 static char ser[32768]; static int serN=0;
 void bu_seriell(unsigned v){char c=v&0xff; if(serN<32767)ser[serN++]=c;}
-extern int bu_zusatz; extern int bu_zinfo(void*,int); extern void*bu_laufwerk(int); extern int bu_wechselt(int);
+extern int bu_zusatz, bu_fastkb, bu_aga; extern int bu_zinfo(void*,int); extern void*bu_laufwerk(int); extern int bu_wechselt(int);
 unsigned long bu_nr=0;
 extern "C" { static void feld(void); }
 /* Ausschnitt: normal 256 Zeilen ab Zeile 44. Spiele, die frueher anfangen oder mehr Zeilen nutzen (Solid Gold), bekommen ihren eigenen. Wechselt erst nach 25 ruhigen Bildern. */
@@ -294,6 +294,8 @@ static void querPruefen(void){int l=bu_li,r=bu_re;bu_li=999;bu_re=0;if(r-l<100)r
   if(l!=neuL||n!=neuB){neuL=l;neuB=n;querSeit=0;}else if(++querSeit>=25){links=l;breit=n;}}
 extern "C" {
 EMSCRIPTEN_KEEPALIVE void bu_speicher(int kb){bu_zusatz=kb;}
+EMSCRIPTEN_KEEPALIVE void bu_fast(int kb){bu_fastkb=kb;}
+EMSCRIPTEN_KEEPALIVE void bu_aga_set(int an){bu_aga=an?1:0;}
 EMSCRIPTEN_KEEPALIVE char*bu_ser(void){ser[serN]=0;return ser;}
 EMSCRIPTEN_KEEPALIVE void bu_start(int tempo,int auslassen){
   mainMenu_throttle=tempo; mainMenu_frameskip=auslassen; mainMenu_autosave=0; /* sonst loescht uae4all den Merker "beschrieben", bevor die Seite die Diskette sichert */
@@ -358,7 +360,7 @@ EMSCRIPTEN_KEEPALIVE void bu_reset(void){uae_reset();}
 static void bu_aros_taste(int c,int an){
   if(!extendedkickmemory||(unsigned)c>=128)return;
   uaecptr exec=get_long(4);
-  if((exec<0x400||exec>=0x200000)&&(exec<0xC00000||exec>=0xD00000))return;
+  if((exec<0x400||exec>=0x200000)&&(exec<0xC00000||exec>=0xD00000)&&!(allocated_fastmem&&exec>=0x200000&&exec<0x200000+allocated_fastmem))return;
   for(uaecptr n=get_long(exec+0x15e),g=0;n&&g<32;g++){
     uaecptr s=get_long(n);if(!s)break;uaecptr nm=get_long(n+10);
     if(nm&&get_long(nm)==0x6b657962&&get_long(nm+4)==0x6f617264){

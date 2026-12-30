@@ -26,6 +26,6 @@ with cf.ThreadPoolExecutor(6) as p:
         if rc: bad+=1; print('FEHLER',os.path.basename(n)); print('\n'.join([z[:230] for z in e.splitlines() if 'error' in z][:8]))
 if bad: sys.exit(1)
 A=W+'/uae4all/aus/'+name; os.makedirs(A,exist_ok=True)
-r=subprocess.run(EM+['-O3']+[x for x in cf_ if x.startswith(('-m','-f'))]+[o for _,o in L]+['-o',A+'/buustar.js','-sMODULARIZE','-sEXPORT_NAME=Buustar','-sFORCE_FILESYSTEM','-sINITIAL_MEMORY=33554432','-sEXPORTED_FUNCTIONS=_malloc,_free','-sENVIRONMENT=web,worker,node','-sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,HEAPU16,HEAP16,stringToNewUTF8']+lf,capture_output=True,text=True)
+r=subprocess.run(EM+['-O3']+[x for x in cf_ if x.startswith(('-m','-f'))]+[o for _,o in L]+['-o',A+'/buustar.js','-sMODULARIZE','-sEXPORT_NAME=Buustar','-sFORCE_FILESYSTEM','-sINITIAL_MEMORY=50331648','-sEXPORTED_FUNCTIONS=_malloc,_free','-sENVIRONMENT=web,worker,node','-sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,HEAPU16,HEAP16,stringToNewUTF8']+lf,capture_output=True,text=True)
 print('\n'.join([z[:260] for z in r.stderr.splitlines() if ':INFO:' not in z])[:5000]); print('Rueckgabe',r.returncode)
 if not r.returncode: print({f:os.path.getsize(A+'/'+f) for f in os.listdir(A)})

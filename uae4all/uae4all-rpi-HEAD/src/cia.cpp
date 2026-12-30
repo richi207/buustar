@@ -569,6 +569,21 @@ static void WriteCIAA (uae_u16 addr,uae_u8 val)
     }
 }
 
+static int bu_polls_ciab_icr (void)
+{
+    if (!extendedkickmemory) return 0;
+    uaecptr pc = _68k_getpc ();
+    if (pc < 0x200 || pc >= 0xE00000 || (pc & 1)) return 0;
+    for (int off = -4; off <= 16; off += 2) {
+	if ((int)pc + off < 0x200) continue;
+	uae_u16 op = get_word (pc + off);
+	if (op == 0x0839 && get_long (pc + off + 4) == 0x00BFDD00) return 1;
+	if ((op & 0xFFF8) == 0x0828 && get_word (pc + off + 4) == 0x0D00) return 1;
+	if ((op == 0x1039 || op == 0x4A39) && get_long (pc + off + 2) == 0x00BFDD00) return 1;
+    }
+    return 0;
+}
+
 static void WriteCIAB (uae_u16 addr,uae_u8 val)
 { bu_merk(3,addr&15,val);
     int oldval;
@@ -592,7 +607,12 @@ static void WriteCIAB (uae_u16 addr,uae_u8 val)
 	ciabla = (ciabla & 0xff) | (val << 8);
 	if ((ciabcra & 1) == 0)
 	    ciabta = ciabla;
-	if ((ciabcra & 8) || (extendedkickmemory && !(ciabcra & 1) && _68k_getpc() >= 0x10000 && _68k_getpc() < 0xE00000)) {
+	if (bu_polls_ciab_icr ()) {
+	    ciabimask = 0;
+	    RethinkICRB ();
+	    ciabcra = (ciabcra & ~0x20) | 9;
+	    ciabta = ciabla ? ciabla : 0x200;
+	} else if ((ciabcra & 8) || (extendedkickmemory && !(ciabcra & 1) && _68k_getpc() >= 0x10000 && _68k_getpc() < 0xE00000)) {
 	    ciabta = ciabla;
 	    ciabcra |= (ciabcra & 8) ? 1 : 9;
 	}
@@ -608,7 +628,12 @@ static void WriteCIAB (uae_u16 addr,uae_u8 val)
 	ciablb = (ciablb & 0xff) | (val << 8);
 	if ((ciabcrb & 1) == 0)
 	    ciabtb = ciablb;
-	if (ciabcrb & 8) {
+	if (bu_polls_ciab_icr ()) {
+	    ciabimask = 0;
+	    RethinkICRB ();
+	    ciabcrb = (ciabcrb & ~0x60) | 9;
+	    ciabtb = ciablb ? ciablb : 0x200;
+	} else if (ciabcrb & 8) {
 	    ciabtb = ciablb;
 	    ciabcrb |= 1;
 	}
@@ -651,6 +676,11 @@ static void WriteCIAB (uae_u16 addr,uae_u8 val)
 	    ciabcra &= ~0x10;
 	    ciabta = ciabla;
 	}
+	if ((val & 1) && bu_polls_ciab_icr ()) {
+	    ciabimask = 0;
+	    RethinkICRB ();
+	    if (!ciabta) ciabta = ciabla ? ciabla : 0x200;
+	}
 	CIA_calctimers ();
 	break;
     case 15:
@@ -659,6 +689,11 @@ static void WriteCIAB (uae_u16 addr,uae_u8 val)
 	if (ciabcrb & 0x10) {
 	    ciabcrb &= ~0x10;
 	    ciabtb = ciablb;
+	}
+	if ((val & 1) && bu_polls_ciab_icr ()) {
+	    ciabimask = 0;
+	    RethinkICRB ();
+	    if (!ciabtb) ciabtb = ciablb ? ciablb : 0x200;
 	}
 	CIA_calctimers ();
 	break;

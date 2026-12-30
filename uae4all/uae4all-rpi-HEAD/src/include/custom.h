@@ -1,4 +1,4 @@
-/* Modified by Bruuxer for Buustar, December 2026: first visible PAL lines. GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: first visible PAL lines, AGA 8-plane and SuperHires macros. GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
@@ -124,8 +124,7 @@ extern unsigned long frametime, timeframes;
 /* 100 words give you 1600 horizontal pixels. Should be more than enough for
  * superhires. Don't forget to update the definition in genp2c.c as well.
  * needs to be larger for superhires support */
-//#define MAX_WORDS_PER_LINE 100
-#define MAX_WORDS_PER_LINE 40
+#define MAX_WORDS_PER_LINE 100
 
 extern uae_u32 hirestab_h[256][2];
 extern uae_u32 lorestab_h[256][4];
@@ -135,13 +134,17 @@ extern uae_u32 lorestab_l[256][2];
 
 extern int bpl_off[8];
 
+extern int bu_aga;
 /* get resolution from bplcon0 */
-//#define GET_RES(CON0) (((CON0) & 0x8000) ? RES_HIRES : ((CON0) & 0x40) ? RES_SUPERHIRES : RES_LORES)
-#define GET_RES(CON0) (((CON0) & 0x8000) >> 15)
+#define GET_RES(CON0) (((CON0) & 0x8000) ? RES_HIRES : (bu_aga && ((CON0) & 0x40)) ? RES_SUPERHIRES : RES_LORES)
 /* get sprite width from FMODE */
 #define GET_SPRITEWIDTH(FMODE) ((((FMODE) >> 2) & 3) == 3 ? 64 : (((FMODE) >> 2) & 3) == 0 ? 16 : 32)
 /* Compute the number of bitplanes from a value written to BPLCON0  */
-#define GET_PLANES(x) ((((x) >> 12) & 7) | (((x) & 0x10) >> 1))
+static __inline__ int GET_PLANES (unsigned int x)
+{
+    int p = (((x) >> 12) & 7) | (bu_aga ? (((x) & 0x10) >> 1) : 0);
+    return p > 8 ? 0 : p;
+}
 
 extern unsigned int beamcon0, new_beamcon0;
 #endif

@@ -1,4 +1,4 @@
-/* Modified by Bruuxer for Buustar, December 2026: extra memory, Kickstart loading, Gayle IDE hardfile banks. GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: extra memory, Zorro-II Fast RAM autoconfig, Kickstart loading, Gayle IDE hardfile banks. GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
@@ -1243,6 +1243,139 @@ static void reload_kickstart(void)
     kickmem_checksum=get_kickmem_checksum();
 }
 
+/* Zorro-II Fast memory (0x200000..0x9FFFFF) + Autoconfig (0xE80000) */
+int bu_fastkb = 0;
+static uae_u8 *fastmemory = 0;
+static uae_u32 fastmem_mask = 0;
+static int expamem_lo = -1;
+#define fastmem_start 0x00200000
+
+static uae_u32 REGPARAM2 fastmem_lget (uaecptr addr)
+{
+    uae_u32 *m;
+    addr -= fastmem_start & fastmem_mask;
+    addr &= fastmem_mask;
+    m = (uae_u32 *)(fastmemory + addr);
+    return SWAP_L(do_get_mem_long (m));
+}
+static uae_u32 REGPARAM2 fastmem_wget (uaecptr addr)
+{
+    uae_u16 *m;
+    addr -= fastmem_start & fastmem_mask;
+    addr &= fastmem_mask;
+    m = (uae_u16 *)(fastmemory + addr);
+    return SWAP_W(do_get_mem_word (m));
+}
+static uae_u32 REGPARAM2 fastmem_bget (uaecptr addr)
+{
+    addr -= fastmem_start & fastmem_mask;
+    addr &= fastmem_mask;
+    return fastmemory[addr];
+}
+static void REGPARAM2 fastmem_lput (uaecptr addr, uae_u32 l)
+{
+    uae_u32 *m;
+    addr -= fastmem_start & fastmem_mask;
+    addr &= fastmem_mask;
+    m = (uae_u32 *)(fastmemory + addr);
+    do_put_mem_long (m, SWAP_L(l));
+}
+static void REGPARAM2 fastmem_wput (uaecptr addr, uae_u32 w)
+{
+    uae_u16 *m;
+    addr -= fastmem_start & fastmem_mask;
+    addr &= fastmem_mask;
+    m = (uae_u16 *)(fastmemory + addr);
+    do_put_mem_word (m, SWAP_W(w));
+}
+static void REGPARAM2 fastmem_bput (uaecptr addr, uae_u32 b)
+{
+    addr -= fastmem_start & fastmem_mask;
+    addr &= fastmem_mask;
+    fastmemory[addr] = b;
+}
+static int REGPARAM2 fastmem_check (uaecptr addr, uae_u32 size)
+{
+    addr -= fastmem_start & fastmem_mask;
+    addr &= fastmem_mask;
+    return (addr + size) <= allocated_fastmem;
+}
+static uae_u8 REGPARAM2 *fastmem_xlate (uaecptr addr)
+{
+    addr -= fastmem_start & fastmem_mask;
+    addr &= fastmem_mask;
+    return fastmemory + addr;
+}
+addrbank fastmem_bank = {
+    fastmem_lget, fastmem_wget, fastmem_bget,
+    fastmem_lput, fastmem_wput, fastmem_bput,
+    fastmem_xlate, fastmem_check, NULL
+};
+
+static uae_u8 bu_expamem_rombyte (int j)
+{
+    uae_u8 sc = (allocated_fastmem >= 0x800000) ? 0 :
+                (allocated_fastmem >= 0x400000) ? 7 :
+                (allocated_fastmem >= 0x200000) ? 6 : 5;
+    switch (j) {
+	case 0: return (uae_u8)(0xE0 | sc);
+	case 1: return 1;
+	case 2: return 0x80;
+	case 4: return 0x07;
+	case 5: return 0xDB;
+	case 9: return 1;
+	default: return 0;
+    }
+}
+static uae_u32 REGPARAM2 bu_expamem_bget (uaecptr addr)
+{
+    int a = addr & 0xFFFF;
+    if (a & 1) return 0xFF;
+    if (a >= 0x40) return 0x00;
+    int j = a >> 2;
+    uae_u8 b = bu_expamem_rombyte (j);
+    if (j != 0) b = (uae_u8)(~b);
+    uae_u8 nib = (a & 2) ? ((b << 4) & 0xF0) : (b & 0xF0);
+    return nib | 0x0F;
+}
+static uae_u32 REGPARAM2 bu_expamem_wget (uaecptr addr)
+{
+    return (bu_expamem_bget (addr) << 8) | bu_expamem_bget (addr + 1);
+}
+static uae_u32 REGPARAM2 bu_expamem_lget (uaecptr addr)
+{
+    return (bu_expamem_wget (addr) << 16) | bu_expamem_wget (addr + 2);
+}
+static void REGPARAM2 bu_expamem_bput (uaecptr addr, uae_u32 val)
+{
+    int a = addr & 0xFFFF;
+    val &= 0xFF;
+    if (a == 0x4A) {
+	expamem_lo = (val >> 4) & 0x0F;
+    } else if (a == 0x48) {
+	int bank = (expamem_lo >= 0) ? ((int)(val & 0xF0) | expamem_lo) : (int)val;
+	if (fastmemory && allocated_fastmem && bank >= 0x20 && bank + (int)(allocated_fastmem >> 16) <= 0xA0)
+	    map_banks (&fastmem_bank, bank, allocated_fastmem >> 16, allocated_fastmem);
+	map_banks (&dummy_bank, 0xE8, 1, 0);
+    } else if (a == 0x4C) {
+	map_banks (&dummy_bank, 0xE8, 1, 0);
+    }
+}
+static void REGPARAM2 bu_expamem_wput (uaecptr addr, uae_u32 val)
+{
+    bu_expamem_bput (addr & ~1, (val >> 8) & 0xFF);
+}
+static void REGPARAM2 bu_expamem_lput (uaecptr addr, uae_u32 val)
+{
+    bu_expamem_wput (addr, (val >> 16) & 0xFFFF);
+    bu_expamem_wput (addr + 2, val & 0xFFFF);
+}
+static addrbank bu_expamem_bank = {
+    bu_expamem_lget, bu_expamem_wget, bu_expamem_bget,
+    bu_expamem_lput, bu_expamem_wput, bu_expamem_bput,
+    default_xlate, default_check, NULL
+};
+
 void memory_reset (void)
 {
     int i, custom_start;
@@ -1300,6 +1433,12 @@ void memory_reset (void)
     dbg("map_banks : dummy_bank");
 #endif
     map_banks (&dummy_bank, custom_start, 0xA0 - custom_start, 0);
+    if (fastmemory != 0 && allocated_fastmem > 0) {
+	memset (fastmemory, 0, allocated_fastmem);
+	expamem_lo = -1;
+	map_banks (&fastmem_bank, 0x20, allocated_fastmem >> 16, allocated_fastmem);
+	map_banks (&bu_expamem_bank, 0xE8, 1, 0);
+    }
     /*map_banks (&mbres_bank, 0xDE, 1); */
 
     if (bogomemory != 0) {
@@ -1373,13 +1512,16 @@ void memory_init (void)
     dbg("memory_init!");
 #endif
     allocated_chipmem = 0;
+    allocated_fastmem = 0;
     allocated_bogomem = 0;
     allocated_a3000mem = 0;
     kickmemory = 0;
     extendedkickmemory = 0;
     chipmemory = 0;
+    fastmemory = 0;
     a3000memory = 0;
     bogomemory = 0;
+    if (bu_fastkb) { allocated_fastmem=bu_fastkb*1024; fastmem_mask=allocated_fastmem-1; fastmemory=mapped_malloc(allocated_fastmem,"fast"); memset(fastmemory,0,allocated_fastmem); fastmem_bank.baseaddr=fastmemory; }
     if (bu_zusatz) { allocated_bogomem=bu_zusatz*1024; bogomem_mask=allocated_bogomem-1; bogomemory=mapped_malloc(allocated_bogomem,"bogo"); memset(bogomemory,0,allocated_bogomem); bogomem_bank.baseaddr=bogomemory; }
 
     kickmemory = mapped_malloc (kickmem_size, "kick");
@@ -1398,6 +1540,8 @@ void memory_cleanup (void)
 {
     if (a3000memory)
 	mapped_free (a3000memory);
+    if (fastmemory)
+	mapped_free (fastmemory);
     if (bogomemory)
 	mapped_free (bogomemory);
     if (kickmemory)
@@ -1408,6 +1552,7 @@ void memory_cleanup (void)
 	mapped_free (chipmemory);
 
     a3000memory = 0;
+    fastmemory = 0;
     bogomemory = 0;
     kickmemory = 0;
     a1000_bootrom = 0;

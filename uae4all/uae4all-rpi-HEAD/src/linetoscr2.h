@@ -1,4 +1,4 @@
-
+/* Modified by Bruuxer for Buustar, December 2026: AGA 8-bitplane dual playfield, PF2OF and sprite overlay. GNU GPL 2. */
 static void LNAME (int dpix, int stoppos)
 {
 
@@ -75,10 +75,28 @@ static void LNAME (int dpix, int stoppos)
 
 
 #else
-	    while (dpix < stoppos) {
-		register unsigned short d = colors_for_drawing.acolors[lookup[pixdata.apixels[spix]]];
-		buf[dpix++] = d;
-		spix += SRC_INC;
+	    if (bu_aga) {
+		const int *agalk = bpldualpfpri ? dblpf_aga2[bpldualpf2of] : dblpf_aga1[bpldualpf2of];
+		const uae_u8 xv = bplxor;
+		if (has_spix_overlay) {
+		    while (dpix < stoppos) {
+			uae_u16 ov = spix_overlay[spix];
+			int cidx = ov ? (ov & 0xFF) : (agalk[pixdata.apixels[spix]] ^ xv);
+			buf[dpix++] = colors_for_drawing.acolors[cidx];
+			spix += SRC_INC;
+		    }
+		} else {
+		    while (dpix < stoppos) {
+			buf[dpix++] = colors_for_drawing.acolors[agalk[pixdata.apixels[spix]] ^ xv];
+			spix += SRC_INC;
+		    }
+		}
+	    } else {
+		while (dpix < stoppos) {
+		    register unsigned short d = colors_for_drawing.acolors[lookup[pixdata.apixels[spix]]];
+		    buf[dpix++] = d;
+		    spix += SRC_INC;
+		}
 	    }
 #endif
 

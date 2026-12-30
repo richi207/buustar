@@ -1,11 +1,11 @@
-/* Modified by Bruuxer for Buustar, December 2026: wider overscan picture. GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: wider overscan picture, 8 bitplanes and 24-bit AGA palette table. GNU GPL 2. */
 /*
  * Data used for communication between custom.c and drawing.c.
  * 
  * Copyright 1996-1998 Bernd Schmidt
  */
 
-#define MAX_PLANES 6
+#define MAX_PLANES 8
 
 #define RES_LORES 0
 #define RES_HIRES 1
@@ -62,11 +62,19 @@ extern int framecnt;
  *
  * !!! See color_reg_xxx functions below before touching !!!
  */
+extern int bu_aga;
+
 struct color_entry {
     uae_u16 color_uae_regs_ecs[32];
     xcolnr acolors[256];
+    uae_u32 color_regs_aga[256];
 } UAE4ALL_ALIGN;
 
+static __inline__ xcolnr aga_rgb24_to_xcol (uae_u32 rgb)
+{
+    uae_u32 c = (((rgb >> 19) & 0x1F) << 11) | (((rgb >> 10) & 0x3F) << 5) | ((rgb >> 3) & 0x1F);
+    return (xcolnr)(c | (c << 16));
+}
 
 static __inline__ xcolnr getxcolor (int c)
 {
@@ -75,24 +83,33 @@ static __inline__ xcolnr getxcolor (int c)
 
 static __inline__ int color_reg_get (struct color_entry *_GCCRES_ ce, int c)
 {
-	return ce->color_uae_regs_ecs[c];
+	return bu_aga ? (int)ce->color_regs_aga[c] : (int)ce->color_uae_regs_ecs[c];
 }
 
 static __inline__ void color_reg_set (struct color_entry *_GCCRES_ ce, int c, int v)
 {
-	ce->color_uae_regs_ecs[c] = v;
+	if (bu_aga)
+	    ce->color_regs_aga[c] = (uae_u32)v;
+	else
+	    ce->color_uae_regs_ecs[c] = (uae_u16)v;
 }
 
 static __inline__ int color_reg_cmp (struct color_entry *_GCCRES_ ce1, struct color_entry *_GCCRES_ ce2)
 {
-	return memcmp (ce1->color_uae_regs_ecs, ce2->color_uae_regs_ecs, sizeof (uae_u16) * 32);    
+	if (bu_aga)
+	    return memcmp (ce1->color_regs_aga, ce2->color_regs_aga, sizeof (uae_u32) * 256);
+	return memcmp (ce1->color_uae_regs_ecs, ce2->color_uae_regs_ecs, sizeof (uae_u16) * 32);
 }
 /* ugly copy hack, is there better solution? */
 static __inline__ void color_reg_cpy (struct color_entry *_GCCRES_ dst, struct color_entry *_GCCRES_ src)
 {
-	/* copy first 32 acolors and color_uae_regs_ecs */
-	uae4all_memcpy(dst->color_uae_regs_ecs, src->color_uae_regs_ecs,
-		sizeof(struct color_entry) - sizeof(xcolnr) * (256-32));
+	if (bu_aga) {
+	    uae4all_memcpy(dst, src, sizeof(struct color_entry));
+	} else {
+	    /* copy first 64 acolors (incl. EHB) and color_uae_regs_ecs */
+	    uae4all_memcpy(dst->color_uae_regs_ecs, src->color_uae_regs_ecs,
+		sizeof(uae_u16) * 32 + sizeof(xcolnr) * 64);
+	}
 }
 
 /*

@@ -230,7 +230,7 @@ static unsigned long REGPARAM2 op_illg_1 (uae_u32 opcode)
    3. Redirect unimplemented graphics.library/WaitBOVP (-480) to WaitTOF (-270). */
 extern uae_u8 *extendedkickmemory;
 static cpuop_func *bu_orig_jsr_an[8], *bu_orig_jmp_an[8], *bu_orig_jsr_ind[8], *bu_orig_jsr_a6, *bu_orig_jmp_a6;
-static inline int bu_is_ram(uaecptr a) { return (a >= 0x400 && a < 0x200000) || (a >= 0xC00000 && a < 0xD00000); }
+static inline int bu_is_ram(uaecptr a) { return (a >= 0x400 && a < 0x200000) || (allocated_fastmem && a >= 0x200000 && a < 0x200000 + allocated_fastmem) || (a >= 0xC00000 && a < 0xD00000); }
 static inline int bu_is_aros_rom(uaecptr a) { return (a >= 0xE00000 && a < 0xE80000) || (a >= 0xF80000 && a < 0x1000000); }
 static inline int bu_is_libnode(uaecptr a, uaecptr exec)
 {
@@ -288,6 +288,7 @@ static inline int bu_plane_ok(uaecptr p, uae_u32 need)
 {
     if (p == 0 || p == 0xFFFFFFFFu) return 1;
     if (p >= 0x400 && p + need <= allocated_chipmem) return 1;
+    if (allocated_fastmem && p >= 0x200000 && p + need <= 0x200000 + allocated_fastmem) return 1;
     if (allocated_bogomem && p >= 0xC00000 && p + need <= 0xC00000 + allocated_bogomem) return 1;
     return 0;
 }
@@ -810,7 +811,25 @@ void MakeFromSR (void)
     SET_ZFLG ((uae_regs.sr >> 2) & 1);
     SET_VFLG ((uae_regs.sr >> 1) & 1);
     SET_CFLG (uae_regs.sr & 1);
+    if (bu_cpu_level >= 2) {
 	if (olds != uae_regs.s) {
+	    if (olds) {
+		if (oldm) uae_regs.msp = _68k_areg(7); else uae_regs.isp = _68k_areg(7);
+		_68k_areg(7) = uae_regs.usp;
+	    } else {
+		uae_regs.usp = _68k_areg(7);
+		_68k_areg(7) = uae_regs.m ? uae_regs.msp : uae_regs.isp;
+	    }
+	} else if (olds && oldm != uae_regs.m) {
+	    if (oldm) {
+		uae_regs.msp = _68k_areg(7);
+		_68k_areg(7) = uae_regs.isp;
+	    } else {
+		uae_regs.isp = _68k_areg(7);
+		_68k_areg(7) = uae_regs.msp;
+	    }
+	}
+    } else if (olds != uae_regs.s) {
 	    if (olds) {
 		uae_regs.isp = _68k_areg(7);
 		_68k_areg(7) = uae_regs.usp;
@@ -838,10 +857,15 @@ void Exception(int nr, uaecptr oldpc)
 
     if (!uae_regs.s) {
 	uae_regs.usp = _68k_areg(7);
-	    _68k_areg(7) = uae_regs.isp;
+	_68k_areg(7) = (bu_cpu_level >= 2 && uae_regs.m) ? uae_regs.msp : uae_regs.isp;
 	uae_regs.s = 1;
     }
     if (bu_cpu_level >= 2) {
+	if (uae_regs.m) {
+	    uae_regs.msp = _68k_areg(7);
+	    _68k_areg(7) = uae_regs.isp;
+	    uae_regs.m = 0;
+	}
 	_68k_areg(7) -= 2;
 	put_word (_68k_areg(7), (nr * 4) & 0x0FFF);
 	_68k_areg(7) -= 4;

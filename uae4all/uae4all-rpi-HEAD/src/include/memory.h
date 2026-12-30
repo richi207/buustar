@@ -1,3 +1,4 @@
+/* Modified by Bruuxer for Buustar, December 2026: 2 MB Chip RAM mask and 32-bit fetch helper. GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
@@ -38,6 +39,7 @@ extern uae_u32 allocated_bogomem;
 extern uae_u32 allocated_gfxmem;
 extern uae_u32 allocated_z3fastmem;
 extern uae_u32 allocated_a3000mem;
+extern uae_u32 chipmem_mask;
 
 #undef DIRECT_MEMFUNCS_SUCCESSFUL
 #include "maccess.h"
@@ -206,9 +208,11 @@ extern void chipmem_wput (uaecptr, uae_u32) REGPARAM;
 extern void chipmem_bput (uaecptr, uae_u32) REGPARAM;
 
 #if !defined(USE_FAME_CORE) || defined(UAE_MEMORY_ACCESS)
+#define CHIPMEM_LGET(PT) chipmem_lget(PT)
 #define CHIPMEM_WGET(PT) chipmem_wget(PT)
 #define CHIPMEM_WPUT(PT,DA) chipmem_wput(PT,DA)
 #else
+#define CHIPMEM_LGET(PT) chipmem_lget(PT)
 #ifdef ERROR_WHEN_MEMORY_OVERRUN
 static __inline__ unsigned short CHIPMEM_WGET(unsigned addr)
 {
@@ -235,8 +239,8 @@ static __inline__ void CHIPMEM_WPUT(unsigned addr,unsigned data)
 #define CHIPMEM_WGET(PT) (*((unsigned short *)&chipmemory[(unsigned)PT]))
 #define CHIPMEM_WPUT(PT,DA) ((*((unsigned short *)&chipmemory[(unsigned)PT]))=DA)
 #else
-#define CHIPMEM_WGET(PT) (*((unsigned short *)&chipmemory[((unsigned)PT)&0x000FFFFF]))
-#define CHIPMEM_WPUT(PT,DA) ((*((unsigned short *)&chipmemory[((unsigned)PT)&0x000FFFFF]))=DA)
+#define CHIPMEM_WGET(PT) (*((unsigned short *)&chipmemory[((unsigned)PT)&chipmem_mask]))
+#define CHIPMEM_WPUT(PT,DA) ((*((unsigned short *)&chipmemory[((unsigned)PT)&chipmem_mask]))=DA)
 #endif
 #endif
 #endif

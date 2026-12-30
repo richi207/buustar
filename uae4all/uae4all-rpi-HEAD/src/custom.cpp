@@ -1,4 +1,4 @@
-/* Modified by Bruuxer for Buustar, December 2026: copper rule, SERDATR, interlace, picture position, ECS Agnus 2MB VPOSR. GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: copper rule, SERDATR, interlace, picture position, ECS Agnus 2MB & AGA Lisa/Alice FMODE/256-color/sprites. GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
@@ -171,6 +171,8 @@ static int vblank_endline = VBLANK_ENDLINE_PAL;
 static int vblank_hz = VBLANK_HZ_PAL;
 unsigned long syncbase=200000000;
 static int fmode;
+static int fetchmode;
+int bu_aga = 0;
 unsigned int beamcon0, new_beamcon0;
 
 #define MAX_SPRITES 8
@@ -321,10 +323,8 @@ static int current_change_set;
 
 struct sprite_entry  *sprite_entries[2];
 struct color_change *color_changes[2];
-//#define MAX_SPRITE_ENTRY (1024*8)
-//#define MAX_COLOR_CHANGE (1024*16)
-#define MAX_SPRITE_ENTRY (1024*6)
-#define MAX_COLOR_CHANGE (1024*10)
+#define MAX_SPRITE_ENTRY (1024*8)
+#define MAX_COLOR_CHANGE (1024*32)
 
 struct decision line_decisions[2 * (MAXVPOS + 1) + 1];
 struct draw_info line_drawinfo[2][2 * (MAXVPOS + 1) + 1];
@@ -416,13 +416,17 @@ static __inline__ uae_u8 *_GCCRES_ pfield_xlateptr (uaecptr plpt, int bytecount)
 static __inline__ void docols (struct color_entry *_GCCRES_ colentry)
 {
     int i;
-
+    if (bu_aga) {
+	for (i = 0; i < 256; i++)
+	    colentry->acolors[i] = aga_rgb24_to_xcol (colentry->color_regs_aga[i]);
+    } else {
 	for (i = 0; i < 32; i++) {
-	    int v = color_reg_get (colentry, i);
+	    int v = colentry->color_uae_regs_ecs[i];
 	    if (v < 0 || v > 4095)
 		continue;
 	    colentry->acolors[i] = xcolors[v];
 	}
+    }
 }
 
 void notice_new_xcolors (void)
@@ -529,9 +533,7 @@ static _INLINE_ void decide_diw (int hpos)
    are contained in an indivisible block during which ddf is active.  E.g.
    if DDF starts at 0x30, and fetchunit is 8, then possible DDF stops are
    0x30 + n * 8.  */
-#define FETCHUNIT 8
-#define FETCHUNIT_MASK 7
-// static int fetchunit, fetchunit_mask;
+static int fetchunit = 8, fetchunit_mask = 7;
 /* The delay before fetching the same bitplane ajain.  Can be larger than
    the number of bitplanes; in that case there are additional empty cycles
    with no data fetch (this happens for high fetchmodes and low
@@ -545,28 +547,29 @@ static int fetchstart, fetchstart_shift, fetchstart_mask;
 static int fm_maxplane, fm_maxplane_shift;
 
 /* The corresponding values, by fetchmode and display resolution.  */
-//static int fetchunits[] = { 8,8,8,0, 16,8,8,0, 32,16,8,0 };
+static int fetchunits[] = { 8,8,8,0, 16,8,8,0, 32,16,8,0 };
 static int fetchstarts[] = { 3,2,1,0, 4,3,2,0, 5,4,3,0 };
 static int fm_maxplanes[] = { 3,2,1,0, 3,3,2,0, 3,3,3,0 }; 
 
-static int cycle_diagram_table[3][9][32];
+static int cycle_diagram_table[3][3][9][32];
 static int *curr_diagram;
 static int cycle_sequences[3*8] = { 2,1,2,1,2,1,2,1, 4,2,3,1,4,2,3,1, 8,4,6,2,7,3,5,1 };
 
 static _INLINE_ void create_cycle_diagram_table(void)
 {
-    int res, cycle, planes, v;
+    int fm, res, cycle, planes, v;
     int fetch_start, max_planes;
     int *cycle_sequence;
 
+    for (fm = 0; fm <= 2; fm++) {
 	for (res = 0; res <= 2; res++) {
-	    max_planes = fm_maxplanes[res];
-	    fetch_start = 1 << fetchstarts[res];
+	    max_planes = fm_maxplanes[fm * 4 + res];
+	    fetch_start = 1 << fetchstarts[fm * 4 + res];
 	    cycle_sequence = &cycle_sequences[(max_planes - 1) << 3];
 	    max_planes = 1 << max_planes;
 	    for (planes = 0; planes <= 8; planes++) {
 		for (cycle = 0; cycle < 32; cycle++)
-		    cycle_diagram_table[res][planes][cycle] = -1;
+		    cycle_diagram_table[fm][res][planes][cycle] = -1;
 		if (planes <= max_planes) {
 		    for (cycle = 0; cycle < fetch_start; cycle++) {
 			if (cycle < max_planes && planes >= cycle_sequence[cycle & 7]) {
@@ -574,11 +577,12 @@ static _INLINE_ void create_cycle_diagram_table(void)
 			} else {
 			    v = 0;
 			}
-			cycle_diagram_table[res][planes][cycle] = v;
+			cycle_diagram_table[fm][res][planes][cycle] = v;
 		    }
 		}
 	    }
 	}
+    }
 }
 
 
@@ -588,21 +592,19 @@ static int cycle_diagram_shift;
 
 static _INLINE_ void estimate_last_fetch_cycle (int hpos)
 {
-//    int fetchunit = fetchunits[res_bplcon0];
-
     if (! passed_plfstop) {
 	int stop = plfstop < hpos || plfstop > HARD_DDF_STOP ? HARD_DDF_STOP : plfstop;
 	/* We know that fetching is up-to-date up until hpos, so we can use fetch_cycle.  */
 	int fetch_cycle_at_stop = fetch_cycle + (stop - hpos);
-	int starting_last_block_at = (fetch_cycle_at_stop + FETCHUNIT - 1) & ~(FETCHUNIT - 1);
+	int starting_last_block_at = (fetch_cycle_at_stop + fetchunit - 1) & ~fetchunit_mask;
 
-	estimated_last_fetch_cycle = hpos + (starting_last_block_at - fetch_cycle) + FETCHUNIT;
+	estimated_last_fetch_cycle = hpos + (starting_last_block_at - fetch_cycle) + fetchunit;
     } else {
-	int starting_last_block_at = (fetch_cycle + FETCHUNIT - 1) & ~(FETCHUNIT - 1);
+	int starting_last_block_at = (fetch_cycle + fetchunit - 1) & ~fetchunit_mask;
 	if (passed_plfstop == 2)
-	    starting_last_block_at -= FETCHUNIT;
+	    starting_last_block_at -= fetchunit;
 
-	estimated_last_fetch_cycle = hpos + (starting_last_block_at - fetch_cycle) + FETCHUNIT;
+	estimated_last_fetch_cycle = hpos + (starting_last_block_at - fetch_cycle) + fetchunit;
     }
 }
 
@@ -610,6 +612,9 @@ static uae_u32 outword[MAX_PLANES] UAE4ALL_ALIGN;
 static int out_nbits, out_offs;
 static uae_u32 todisplay[MAX_PLANES] UAE4ALL_ALIGN;
 static uae_u32 fetched[MAX_PLANES] UAE4ALL_ALIGN;
+static uae_u64 td_hi[MAX_PLANES] UAE4ALL_ALIGN;
+static uae_u64 td_lo[MAX_PLANES] UAE4ALL_ALIGN;
+static uae_u64 fetched_aga[MAX_PLANES] UAE4ALL_ALIGN;
 
 /* Expansions from bplcon0/bplcon1.  */
 static int toscr_res, toscr_res2, toscr_res15, toscr_delay[2], toscr_nr_planes, fetchwidth;
@@ -641,15 +646,17 @@ static int delayoffset;
 static _INLINE_ void expand_fmodes (void)
 {
     int res = res_bplcon0;
-//    fetchunit = fetchunits[res];
-//    fetchunit_mask = fetchunit - 1;
-    fetchstart_shift = fetchstarts[res];
+    int idx = fetchmode * 4 + res;
+    fetchunit = fetchunits[idx];
+    fetchunit_mask = fetchunit - 1;
+    fetchstart_shift = fetchstarts[idx];
     fetchstart = 1 << fetchstart_shift;
     fetchstart_mask = fetchstart - 1;
-    fm_maxplane_shift = fm_maxplanes[res];
+    fm_maxplane_shift = fm_maxplanes[idx];
     fm_maxplane = 1 << fm_maxplane_shift;
+    fetchwidth = 16 << fetchmode;
 #ifdef UNROLL_FETCH
-    fetch_prepared=fetch_prepared_punts[fetchstart_mask&7];
+    fetch_prepared = (fm_maxplane_shift >= 3) ? (int *)&fetch_prepared_7[0] : (int *)&fetch_prepared_3[0];
 #else
     fm_maxplane_prepared = fm_maxplane << 3;
 #endif
@@ -664,8 +671,15 @@ static int maxplanes_ocs[]={ 6,4,0,0 };
     register int delay2 = ((bplcon1 >> 4) & 0x0f) | (((bplcon1 >> 4) & 0x0c00) >> 6); \
     delay1 += delayoffset; \
     delay2 += delayoffset; \
-    toscr_delay[0] = (delay1 & toscr_res15) << toscr_res; \
-    toscr_delay[1] = (delay2 & toscr_res15) << toscr_res; \
+    if (bu_aga) { \
+	int sub1 = (toscr_res == 1) ? ((bplcon1 >> 9) & 1) : (toscr_res == 2 ? ((bplcon1 >> 8) & 3) : 0); \
+	int sub2 = (toscr_res == 1) ? ((bplcon1 >> 13) & 1) : (toscr_res == 2 ? ((bplcon1 >> 12) & 3) : 0); \
+	toscr_delay[0] = ((delay1 << toscr_res) | sub1) & (fetchwidth - 1); \
+	toscr_delay[1] = ((delay2 << toscr_res) | sub2) & (fetchwidth - 1); \
+    } else { \
+	toscr_delay[0] = (delay1 & toscr_res15) << toscr_res; \
+	toscr_delay[1] = (delay2 & toscr_res15) << toscr_res; \
+    } \
 }
 
 #define compute_toscr_delay_0(HPOS) \
@@ -673,7 +687,7 @@ static int maxplanes_ocs[]={ 6,4,0,0 };
     toscr_res2 = 2 << toscr_res; \
     toscr_res15 = 15 >> toscr_res; \
     toscr_nr_planes = planes_bplcon0; \
-    if (toscr_nr_planes > maxplanes_ocs[toscr_res]) \
+    if (toscr_nr_planes > (bu_aga ? fm_maxplane : maxplanes_ocs[toscr_res])) \
     { \
         int v = bplcon0; \
 	v &= ~0x7010; \
@@ -726,7 +740,7 @@ static _INLINE_ void update_toscr_planes (void)
 
 static __inline__ void toscr_1 (int nbits)
 {
-    {
+    if (fetchmode == 0) {
 	register int delay1 = toscr_delay[0];
 	register int delay2 = toscr_delay[1];
 	register uae_u32 mask = 0xFFFF >> (16 - nbits);
@@ -741,6 +755,22 @@ static __inline__ void toscr_1 (int nbits)
 		outword[i] <<= nbits;
 		outword[i] |= (todisplay[i] >> (16 - nbits + delay2)) & mask;
 		todisplay[i] <<= nbits;
+	}
+    } else if (nbits > 0) {
+	uae_u32 mask = 0xFFFF >> (16 - nbits);
+	unsigned j = toscr_nr_planes;
+	for (unsigned i = 0; i < j; i++) {
+	    int sh = 64 + toscr_delay[i & 1] - nbits;
+	    uae_u32 win;
+	    if (sh < 64)
+		win = (uae_u32)((td_hi[i] << (64 - sh)) | (td_lo[i] >> sh));
+	    else if (sh == 64)
+		win = (uae_u32)td_hi[i];
+	    else
+		win = (uae_u32)(td_hi[i] >> (sh - 64));
+	    outword[i] = (outword[i] << nbits) | (win & mask);
+	    td_hi[i] = (td_hi[i] << nbits) | (td_lo[i] >> (64 - nbits));
+	    td_lo[i] <<= nbits;
 	}
     }
 
@@ -797,12 +827,19 @@ static __inline__ void toscr (int nbits)
 static void beginning_of_plane_block (int pos)
 {
     flush_display();
-    todisplay[0] |= fetched[0];
-    todisplay[1] |= fetched[1];
-    todisplay[2] |= fetched[2];
-    todisplay[3] |= fetched[3];
-    todisplay[4] |= fetched[4];
-    todisplay[5] |= fetched[5];
+    if (fetchmode == 0) {
+	todisplay[0] |= fetched[0];
+	todisplay[1] |= fetched[1];
+	todisplay[2] |= fetched[2];
+	todisplay[3] |= fetched[3];
+	todisplay[4] |= fetched[4];
+	todisplay[5] |= fetched[5];
+	todisplay[6] |= fetched[6];
+	todisplay[7] |= fetched[7];
+    } else {
+	for (int i = 0; i < MAX_PLANES; i++)
+	    td_lo[i] = fetched_aga[i];
+    }
     maybe_first_bpl1dat (pos);
 }
 
@@ -952,6 +989,119 @@ static _INLINE_ void do_long_fetch (int nwords)
     uae4all_prof_end(10);
 }
 
+static _INLINE_ void do_long_fetch_aga (int nblocks)
+{
+    int max_plane = toscr_nr_planes;
+    if (fetchmode == 1) {
+	for (int plane = 0; plane < max_plane; plane++) {
+	    int delay = toscr_delay[plane & 1];
+	    uae_u32 *dataptr = (uae_u32 *)(line_data[next_lineno] + 2 * plane * MAX_WORDS_PER_LINE + 4 * out_offs);
+	    uaecptr pt = bpl[plane].pt;
+	    int off = bpl[plane].off;
+	    uae_u64 hi = td_hi[plane];
+	    uae_u32 curr = (uae_u32)(fetched_aga[plane] >> 32);
+	    uae_u32 outval = 0;
+	    for (int b = 0; b < nblocks; b++) {
+		outval = delay ? (((uae_u32)hi << (32 - delay)) | (curr >> delay)) : curr;
+		thisline_changed |= *dataptr ^ outval;
+		*dataptr++ = outval;
+		hi = (hi << 32) | (uae_u64)curr;
+		uaecptr p = (pt + off) & chipmem_mask;
+		curr = CHIPMEM_LGET (p);
+		pt += 4;
+	    }
+	    bpl[plane].pt = pt;
+	    td_hi[plane] = hi;
+	    td_lo[plane] = 0;
+	    fetched_aga[plane] = ((uae_u64)curr) << 32;
+	    outword[plane] = outval;
+	}
+	out_offs += nblocks;
+    } else {
+	for (int plane = 0; plane < max_plane; plane++) {
+	    int d = toscr_delay[plane & 1];
+	    uae_u32 *dataptr = (uae_u32 *)(line_data[next_lineno] + 2 * plane * MAX_WORDS_PER_LINE + 4 * out_offs);
+	    uaecptr pt = bpl[plane].pt;
+	    int off = bpl[plane].off;
+	    uae_u32 H_hi = (uae_u32)(td_hi[plane] >> 32);
+	    uae_u32 H_lo = (uae_u32)td_hi[plane];
+	    uae_u32 L_hi = (uae_u32)(fetched_aga[plane] >> 32);
+	    uae_u32 L_lo = (uae_u32)fetched_aga[plane];
+	    uae_u32 w0 = 0, w1 = 0;
+	    if (d == 0) {
+		for (int b = 0; b < nblocks; b++) {
+		    w0 = L_hi;
+		    w1 = L_lo;
+		    thisline_changed |= (dataptr[0] ^ w0) | (dataptr[1] ^ w1);
+		    dataptr[0] = w0;
+		    dataptr[1] = w1;
+		    dataptr += 2;
+		    H_hi = L_hi;
+		    H_lo = L_lo;
+		    uaecptr p = (pt + off) & chipmem_mask;
+		    L_hi = CHIPMEM_LGET (p);
+		    L_lo = CHIPMEM_LGET ((p + 4) & chipmem_mask);
+		    pt += 8;
+		}
+	    } else if (d < 32) {
+		int inv = 32 - d;
+		for (int b = 0; b < nblocks; b++) {
+		    w0 = (H_lo << inv) | (L_hi >> d);
+		    w1 = (L_hi << inv) | (L_lo >> d);
+		    thisline_changed |= (dataptr[0] ^ w0) | (dataptr[1] ^ w1);
+		    dataptr[0] = w0;
+		    dataptr[1] = w1;
+		    dataptr += 2;
+		    H_hi = L_hi;
+		    H_lo = L_lo;
+		    uaecptr p = (pt + off) & chipmem_mask;
+		    L_hi = CHIPMEM_LGET (p);
+		    L_lo = CHIPMEM_LGET ((p + 4) & chipmem_mask);
+		    pt += 8;
+		}
+	    } else if (d == 32) {
+		for (int b = 0; b < nblocks; b++) {
+		    w0 = H_lo;
+		    w1 = L_hi;
+		    thisline_changed |= (dataptr[0] ^ w0) | (dataptr[1] ^ w1);
+		    dataptr[0] = w0;
+		    dataptr[1] = w1;
+		    dataptr += 2;
+		    H_hi = L_hi;
+		    H_lo = L_lo;
+		    uaecptr p = (pt + off) & chipmem_mask;
+		    L_hi = CHIPMEM_LGET (p);
+		    L_lo = CHIPMEM_LGET ((p + 4) & chipmem_mask);
+		    pt += 8;
+		}
+	    } else {
+		int s = d - 32, inv = 32 - s;
+		for (int b = 0; b < nblocks; b++) {
+		    w0 = (H_hi << inv) | (H_lo >> s);
+		    w1 = (H_lo << inv) | (L_hi >> s);
+		    thisline_changed |= (dataptr[0] ^ w0) | (dataptr[1] ^ w1);
+		    dataptr[0] = w0;
+		    dataptr[1] = w1;
+		    dataptr += 2;
+		    H_hi = L_hi;
+		    H_lo = L_lo;
+		    uaecptr p = (pt + off) & chipmem_mask;
+		    L_hi = CHIPMEM_LGET (p);
+		    L_lo = CHIPMEM_LGET ((p + 4) & chipmem_mask);
+		    pt += 8;
+		}
+	    }
+	    bpl[plane].pt = pt;
+	    td_hi[plane] = (((uae_u64)H_hi) << 32) | (uae_u64)H_lo;
+	    td_lo[plane] = 0;
+	    fetched_aga[plane] = (((uae_u64)L_hi) << 32) | (uae_u64)L_lo;
+	    outword[plane] = w1;
+	}
+	out_offs += nblocks << 1;
+    }
+    fetch_state = fetch_was_plane0;
+}
+
 
 /* make sure fetch that goes beyond maxhpos is finished */
 static _INLINE_ void finish_final_fetch (int i)
@@ -971,6 +1121,16 @@ static _INLINE_ void finish_final_fetch (int i)
 	j += 32;
 	toscr_1 (16);
 	toscr_1 (16);
+	if (fetchmode >= 1) {
+		j += 32;
+		toscr_1 (16);
+		toscr_1 (16);
+	}
+	if (fetchmode >= 2) {
+		j += 32;
+		toscr_1 (16);
+		toscr_1 (16);
+	}
 	thisline_decision.plfright = i+(j >> (1 + toscr_res));
 	thisline_decision.plflinelen = out_offs;
 	thisline_decision.bplres = toscr_res;
@@ -983,26 +1143,32 @@ static _INLINE_ void finish_final_fetch (int i)
     register int nr=NR; \
     if (nr < toscr_nr_planes) \
     { \
-	    { \
-    		register uaecptr p = (bpl[nr].pt + bpl[nr].off)&0x000FFFFF; \
-		fetched[nr] = CHIPMEM_WGET (p); \
-	    } \
-	bpl[nr].pt += 2; \
+	register uaecptr p = (bpl[nr].pt + bpl[nr].off) & chipmem_mask; \
+	if (fetchmode == 0) { \
+	    fetched[nr] = CHIPMEM_WGET (p); \
+	    bpl[nr].pt += 2; \
+	} else if (fetchmode == 1) { \
+	    fetched_aga[nr] = ((uae_u64)CHIPMEM_LGET (p)) << 32; \
+	    bpl[nr].pt += 4; \
+	} else { \
+	    fetched_aga[nr] = (((uae_u64)CHIPMEM_LGET (p)) << 32) | (uae_u64)CHIPMEM_LGET ((p + 4) & chipmem_mask); \
+	    bpl[nr].pt += 8; \
+	} \
     	if (!nr) \
-		fetch_state = fetch_was_plane0; \
+	    fetch_state = fetch_was_plane0; \
     } \
 }
 
 #ifdef UNROLL_FETCH
-#define FETCH_PREPARED(FCYCLE) fetch(fetch_prepared[FCYCLE])
+#define FETCH_PREPARED(FCYCLE) do { if (((FCYCLE) & fetchstart_mask) < fm_maxplane) { if (fm_maxplane == 2) fetch(1 - ((FCYCLE) & 1)) else fetch(fetch_prepared[(FCYCLE) & 7]); } } while (0)
 #else
-#define FETCH_PREPARED(FCYCLE) fetch(fetch_prepared[(FCYCLE&fetchstart_mask)|(fm_maxplane_prepared)])
+#define FETCH_PREPARED(FCYCLE) do { if (((FCYCLE) & fetchstart_mask) < fm_maxplane) fetch(fetch_prepared[((FCYCLE)&fetchstart_mask)|(fm_maxplane_prepared)]); } while (0)
 #endif
 
 #define ONE_FETCH(POS,DDFSTOP) \
 	if (! passed_plfstop && POS == DDFSTOP) \
 		passed_plfstop = 1; \
-	if (!(fetch_cycle & FETCHUNIT_MASK)) { \
+	if (!(fetch_cycle & fetchunit_mask)) { \
 		if (passed_plfstop == 2) { \
 			finish_final_fetch (POS); \
 			return; \
@@ -1010,7 +1176,7 @@ static _INLINE_ void finish_final_fetch (int i)
 		if (passed_plfstop) \
 			passed_plfstop++; \
 	} \
-        FETCH_PREPARED(fetch_cycle) \
+        FETCH_PREPARED(fetch_cycle); \
 	fetch_cycle++; \
 	toscr_nbits += toscr_res2; \
 	if (toscr_nbits == 16) \
@@ -1062,13 +1228,13 @@ static void update_fetch (int until)
     }
 
     /* Unrolled version of the for loop below.  */
-    if (! passed_plfstop
+    if (fetchmode == 0 && ! passed_plfstop
 	&& (fetch_cycle & fetchstart_mask) == (fm_maxplane & fetchstart_mask)
 	&& toscr_nr_planes == thisline_decision.nr_planes)
     {
-	int offs = (pos - fetch_cycle) & FETCHUNIT_MASK;
-	int ddf2 = ((ddfstop_to_test - offs + FETCHUNIT - 1) & ~FETCHUNIT_MASK) + offs;
-	int ddf3 = ddf2 + FETCHUNIT;
+	int offs = (pos - fetch_cycle) & fetchunit_mask;
+	int ddf2 = ((ddfstop_to_test - offs + fetchunit - 1) & ~fetchunit_mask) + offs;
+	int ddf3 = ddf2 + fetchunit;
 	int stop = until < ddf2 ? until : until < ddf3 ? ddf2 : ddf3;
 	int count;
 
@@ -1091,6 +1257,28 @@ static void update_fetch (int until)
 		passed_plfstop = 2;
 	    pos += count;
 	    fetch_cycle += count;
+	}
+    }
+    else if (fetchmode > 0 && ! passed_plfstop && toscr_nr_planes > 0
+	&& (fetch_cycle & fetchstart_mask) == (fm_maxplane & fetchstart_mask)
+	&& toscr_nr_planes == thisline_decision.nr_planes
+	&& (((thisline_decision.plfleft == -1 ? out_nbits : (out_nbits + toscr_nbits)) & 31) == 0))
+    {
+	int stop = until < ddfstop_to_test ? until : ddfstop_to_test;
+	int count = stop - pos;
+	if (count >= fetchstart) {
+	    count &= ~fetchstart_mask;
+	    flush_display ();
+	    if (out_nbits == 0) {
+		if (thisline_decision.plfleft == -1) {
+		    thisline_decision.plfleft = pos;
+		    compute_delay_offset (pos);
+		    compute_toscr_delay_1 ();
+		}
+		do_long_fetch_aga (count >> fetchstart_shift);
+		pos += count;
+		fetch_cycle += count;
+	    }
 	}
     }
 
@@ -1187,7 +1375,7 @@ static _INLINE_ void record_color_change (int hpos, int regno, unsigned long val
     dbgf("record_color_change(0x%X,0x%X,0x%X)\n",hpos,regno,value);
 #endif
     /* Early positions don't appear on-screen. */
-    if (framecnt != 0 || vpos < minfirstline || hpos < 0x18)
+    if (framecnt != 0 || vpos < minfirstline || hpos < 0x18 || next_color_change >= MAX_COLOR_CHANGE - 2)
 	return;
 
     decide_diw (hpos);
@@ -1207,7 +1395,7 @@ static _INLINE_ void expand_sprres (void)
 {
     switch ((bplcon3 >> 6) & 3) {
     case 0: /* ECS defaults (LORES,HIRES=140ns,SHRES=70ns) */
-	    sprres = RES_LORES;
+	    sprres = (bu_aga && res_bplcon0 == RES_SUPERHIRES) ? RES_HIRES : RES_LORES;
 	break;
     case 1:
 	sprres = RES_LORES;
@@ -1226,22 +1414,24 @@ static __inline__ void record_sprite_1 (uae_u16 *_GCCRES_ buf, uae_u32 datab, in
 {
     int j = 0;
     while (datab) {
-	unsigned int tmp = *buf;
+    if ((j & mask) == 0) {
 	unsigned int col = (datab & 3) << (2 * num);
-	tmp |= col;
-	if ((j & mask) == 0)
-	    *buf++ = tmp;
-	if (dbl)
-	    *buf++ = tmp;
-	j++;
-	datab >>= 2;
-	if (do_collisions) {
-	    tmp &= collision_mask;
-	    if (tmp) {
-		unsigned int shrunk_tmp = sprite_ab_merge[tmp & 255] | (sprite_ab_merge[tmp >> 8] << 2);
-		clxdat |= sprclx[shrunk_tmp];
-	    }
+	*buf |= col;
+	buf++;
+	if (dbl) {
+	    *buf |= col;
+	    buf++;
 	}
+    }
+    j++;
+    datab >>= 2;
+    if (do_collisions) {
+	unsigned int tmp = buf[-1] & collision_mask;
+	if (tmp) {
+	    unsigned int shrunk_tmp = sprite_ab_merge[tmp & 255] | (sprite_ab_merge[tmp >> 8] << 2);
+	    clxdat |= sprclx[shrunk_tmp];
+	}
+    }
     }
 }
 
@@ -1265,19 +1455,32 @@ static _INLINE_ void record_sprite (int line, int num, int sprxp, uae_u16 *_GCCR
     int dbl = 0;
     unsigned int mask = 0;
 
+    if (next_sprite_entry >= MAX_SPRITE_ENTRY - 2)
+	return;
+    if (sprite_buffer_res) {
+	if (sprres == RES_LORES) {
+	    dbl = 1;
+	    width <<= 1;
+	} else if (sprres == RES_SUPERHIRES) {
+	    mask = 1;
+	    width >>= 1;
+	}
+    }
+
     /* Try to coalesce entries if they aren't too far apart.  */
     if (! next_sprite_forced && e[-1].max + 16 >= sprxp) {
 	e--;
+	if (sprxp < e->pos)
+	    return;
+	if (sprxp + width > e->max)
+	    e->max = sprxp + width;
     } else {
 	next_sprite_entry++;
 	e->pos = sprxp;
+	e->max = sprxp + width;
 	e->has_attached = 0;
     }
 
-    if (sprxp < e->pos)
-	return;
-
-    e->max = sprxp + width;
     e[1].first_pixel = e->first_pixel + ((e->max - e->pos + 3) & ~3);
     next_sprite_forced = 0;
 
@@ -1290,7 +1493,7 @@ static _INLINE_ void record_sprite (int line, int num, int sprxp, uae_u16 *_GCCR
 	uae_u32 datab = ((sprtaba[da & 0xFF] << 16) | sprtaba[da >> 8]
 			 | (sprtabb[db & 0xFF] << 16) | sprtabb[db >> 8]);
 
-	buf = spixels + word_offs + (i << dbl);
+	buf = spixels + word_offs + (mask ? (i >> 1) : (i << dbl));
 	    record_sprite_1 (buf, datab, num, dbl, mask, 0, collision_mask);
 	data++;
 	datb++;
@@ -1341,9 +1544,11 @@ static _INLINE_ void decide_sprites (int hpos)
 
 	if (! spr[i].armed || sprxp < 0 || hw_xp <= last_sprite_point || hw_xp > point)
 	    continue;
-	if ((thisline_decision.diwfirstword >= 0 && window_xp + window_width < thisline_decision.diwfirstword)
-	    || (thisline_decision.diwlastword >= 0 && window_xp > thisline_decision.diwlastword))
-	    continue;
+	if (!(bu_aga && (bplcon3 & 2))) {
+	    if ((thisline_decision.diwfirstword >= 0 && window_xp + window_width < thisline_decision.diwfirstword)
+		|| (thisline_decision.diwlastword >= 0 && window_xp > thisline_decision.diwlastword))
+		continue;
+	}
 
 	/* Sort the sprites in order of ascending X position before recording them.  */
 	for (bestp = 0; bestp < count; bestp++) {
@@ -1469,6 +1674,13 @@ static __inline__ void finish_decisions (void)
 
     if (thisline_decision.ctable == -1)
 	    remember_ctable();
+    if (thisline_decision.plfleft == -1) {
+	if (thisline_decision.bplcon3 != bplcon3) {
+	    thisline_decision.bplcon3 = bplcon3;
+	    if (line_decisions[next_lineno].bplcon3 != bplcon3)
+		changed = 1;
+	}
+    }
 
     dip->nr_color_changes = next_color_change - dip->first_color_change;
     dip->nr_sprites = next_sprite_entry - dip->first_sprite_entry;
@@ -1525,6 +1737,9 @@ static __inline__ void reset_decisions (void)
 		    *ptr0=0;
 		    *ptr1=0;
 		    *ptr2=0;
+		    td_hi[i]=0;
+		    td_lo[i]=0;
+		    fetched_aga[i]=0;
 	    }
     }
 
@@ -1781,7 +1996,7 @@ static uae_u32 timehack_helper (void)
   */
 static __inline__ uae_u16 DENISEID (void)
 {
-    return 0xFFFF;
+    return bu_aga ? 0x00F8 : 0xFFFF;
 }
 static __inline__ uae_u16 DMACONR (void)
 {
@@ -1802,7 +2017,7 @@ static __inline__ uae_u16 ADKCONR (void)
 }
 static __inline__ uae_u16 VPOSR (void)
 {
-    unsigned int csbit = (allocated_chipmem > 0x100000) ? 0x2000 : 0; /* Buustar: ECS Agnus bit for 2MB Chip RAM */
+    unsigned int csbit = bu_aga ? 0x2300 : ((allocated_chipmem > 0x100000) ? 0x2000 : 0); /* Buustar: Alice PAL (AGA) or ECS Agnus 2MB */
     return (vpos >> 8) | lof | csbit;
 }
 static _INLINE_ void VPOSW (uae_u16 v)
@@ -2208,7 +2423,10 @@ static _INLINE_ void BPLPTL (int hpos, uae_u16 v, int num)
 
 static _INLINE_ void BPLCON0 (int hpos, uae_u16 v)
 {
+    if (!bu_aga)
 	v &= ~0x00F1;
+    else
+	v &= ~0x00A0;
 
     if (bplcon0 == v)
 	return;
@@ -2223,9 +2441,10 @@ static _INLINE_ void BPLCON0 (int hpos, uae_u16 v)
     bplcon0 = v;
     planes_bplcon0=GET_PLANES(v);
     res_bplcon0=GET_RES(v);
-    curr_diagram = cycle_diagram_table[res_bplcon0][planes_bplcon0];
+    curr_diagram = cycle_diagram_table[fetchmode][res_bplcon0][planes_bplcon0];
 
     expand_fmodes ();
+    expand_sprres ();
 }
 
 static __inline__ void BPLCON1 (int hpos, uae_u16 v)
@@ -2246,8 +2465,28 @@ static __inline__ void BPLCON2 (int hpos, uae_u16 v)
 }
 
 
-#define BPLCON3(HPOS,V)
-#define BPLCON4(HPOS,V)
+static _INLINE_ void BPLCON3 (int hpos, uae_u16 v)
+{
+    if (!bu_aga)
+	return;
+    if (bplcon3 == v)
+	return;
+    decide_line (hpos);
+    decide_sprites (hpos);
+    bplcon3 = v;
+    expand_sprres ();
+}
+
+static _INLINE_ void BPLCON4 (int hpos, uae_u16 v)
+{
+    if (!bu_aga)
+	return;
+    if (bplcon4 == v)
+	return;
+    decide_line (hpos);
+    record_color_change (hpos, -2, v);
+    bplcon4 = v;
+}
 
 static _INLINE_ void BPL1MOD (int hpos, uae_u16 v)
 {
@@ -2306,7 +2545,17 @@ static _INLINE_ void DIWSTOP (int hpos, uae_u16 v)
     calcdiw ();
 }
 
-#define DIWHIGH(HPOS,V)
+static _INLINE_ void DIWHIGH (int hpos, uae_u16 v)
+{
+    if (!bu_aga)
+	v &= ~(0x0020 | 0x2000 | 0x0018 | 0x1800);
+    if (diwhigh_written && diwhigh == v)
+	return;
+    decide_line (hpos);
+    diwhigh_written = 1;
+    diwhigh = v;
+    calcdiw ();
+}
 
 static _INLINE_ void DDFSTRT (int hpos, uae_u16 v)
 {
@@ -2350,9 +2599,15 @@ static _INLINE_ void DDFSTOP (int hpos, uae_u16 v)
 
 static _INLINE_ void FMODE (uae_u16 v)
 {
-    fmode = 0;
+    if (!bu_aga)
+	v = 0;
+    int hpos = current_hpos ();
+    decide_line (hpos);
+    decide_fetch (hpos);
+    fmode = v;
+    fetchmode = (fmode & 3) == 0 ? 0 : ((fmode & 3) == 3 ? 2 : 1);
     sprite_width = GET_SPRITEWIDTH (fmode);
-    curr_diagram = cycle_diagram_table[0][planes_bplcon0];
+    curr_diagram = cycle_diagram_table[fetchmode][res_bplcon0][planes_bplcon0];
     expand_fmodes ();
 }
 
@@ -2385,7 +2640,7 @@ static _INLINE_ void BLTBDAT (uae_u16 v)
 #define BLTCMOD(V) maybe_blit1(); blt_info.bltcmod = (uae_s16)(V & 0xFFFE)
 #define BLTDMOD(V) maybe_blit1(); blt_info.bltdmod = (uae_s16)(V & 0xFFFE)
 #define BLTCON0(V) maybe_blit0(); bltcon0 = V; blinea_shift = V >> 12
-#define BLTCON0L(V)
+#define BLTCON0L(V) maybe_blit0(); bltcon0 = (bltcon0 & 0xFF00) | ((V) & 0x00FF)
 #define BLTCON1(V) maybe_blit0(); bltcon1 = V
 #define BLTAFWM(V) maybe_blit0(); blt_info.bltafwm = V
 #define BLTALWM(V) maybe_blit0(); blt_info.bltalwm = V
@@ -2411,8 +2666,22 @@ static _INLINE_ void BLTSIZE (uae_u16 v)
     do_blitter ();
 }
 
-#define BLTSIZV(V)
-#define BLTSIZH(V)
+static _INLINE_ void BLTSIZV (uae_u16 v)
+{
+    maybe_blit0();
+    oldvblts = v & 0x7FFF;
+}
+
+static _INLINE_ void BLTSIZH (uae_u16 v)
+{
+    maybe_blit0();
+    blt_info.hblitsize = v & 0x07FF;
+    blt_info.vblitsize = oldvblts;
+    if (!blt_info.vblitsize) blt_info.vblitsize = 32768;
+    if (!blt_info.hblitsize) blt_info.hblitsize = 2048;
+    bltstate = BLT_init;
+    do_blitter ();
+}
 
 static __inline__ void SPRxCTL_1 (uae_u16 v, int num, int hpos)
 {
@@ -2421,7 +2690,9 @@ static __inline__ void SPRxCTL_1 (uae_u16 v, int num, int hpos)
     sprctl[num] = v;
     nr_armed -= s->armed;
     s->armed = 0;
-    sprxp = ((sprpos[num] & 0xFF) << 1) + (v & 1);
+    sprxp = ((sprpos[num] & 0xFF) << (1 + sprite_buffer_res)) + ((v & 1) << sprite_buffer_res);
+    if (sprite_buffer_res)
+	sprxp |= (v >> 4) & 1;
 
     /* Quite a bit salad in this register... */
     s->xpos = sprxp;
@@ -2438,7 +2709,9 @@ static __inline__ void SPRxPOS_1 (uae_u16 v, int num, int hpos)
     int sprxp;
     struct sprite *s = &spr[num];
     sprpos[num] = v;
-    sprxp = ((v & 0xFF) << 1) + (sprctl[num] & 1);
+    sprxp = ((v & 0xFF) << (1 + sprite_buffer_res)) + ((sprctl[num] & 1) << sprite_buffer_res);
+    if (sprite_buffer_res)
+	sprxp |= (sprctl[num] >> 4) & 1;
 
     s->xpos = sprxp;
     s->vstart = (sprpos[num] >> 8) | ((sprctl[num] << 6) & 0x100);
@@ -2483,12 +2756,20 @@ static void SPRxPTL (int hpos, uae_u16 v, int num)
 static _INLINE_ void CLXCON (uae_u16 v)
 {
     clxcon = v;
+    clxcon2 = 0;
     clxcon_bpl_enable = (v >> 6) & 63;
     clxcon_bpl_match = v & 63;
     clx_sprmask = ((((v >> 15) & 1) << 7) | (((v >> 14) & 1) << 5) | (((v >> 13) & 1) << 3) | (((v >> 12) & 1) << 1) | 0x55);
 }
 
-#define CLXCON2(V)
+static _INLINE_ void CLXCON2 (uae_u16 v)
+{
+    if (!bu_aga)
+	return;
+    clxcon2 = v;
+    clxcon_bpl_enable = ((clxcon >> 6) & 63) | (v & 0xC0);
+    clxcon_bpl_match = (clxcon & 63) | ((v & 0x03) << 6);
+}
 
 static _INLINE_ uae_u16 CLXDAT (void)
 {
@@ -2502,6 +2783,29 @@ static _INLINE_ uae_u16 CLXDAT (void)
 static _INLINE_ void COLOR_WRITE (int hpos, uae_u16 v, int num)
 {
     v &= 0xFFF;
+    if (bu_aga) {
+	int bank = (bplcon3 >> 13) & 7;
+	int idx = (bank << 5) + num;
+	uae_u32 r = (v >> 8) & 0xF, g = (v >> 4) & 0xF, b = v & 0xF;
+	uae_u32 cr = current_colors.color_regs_aga[idx];
+	if (!(bplcon3 & 0x0200)) {
+	    uae_u32 n = (r << 16) | (g << 8) | b;
+	    cr = (n << 4) | n;
+	} else {
+	    cr = (cr & 0xF0F0F0) | (r << 16) | (g << 8) | b;
+	    if (idx < 32)
+		current_colors.color_uae_regs_ecs[idx] = ((cr >> 12) & 0xF00) | ((cr >> 8) & 0xF0) | ((cr >> 4) & 0xF);
+	}
+	if (!(bplcon3 & 0x0200) && idx < 32)
+	    current_colors.color_uae_regs_ecs[idx] = v;
+	if (current_colors.color_regs_aga[idx] == cr)
+	    return;
+	record_color_change (hpos, idx, cr);
+	remembered_color_entry = -1;
+	current_colors.color_regs_aga[idx] = cr;
+	current_colors.acolors[idx] = aga_rgb24_to_xcol (cr);
+	return;
+    }
 	if (current_colors.color_uae_regs_ecs[num] == v)
 	    return;
 	/* Call this with the old table still intact. */
@@ -2712,7 +3016,7 @@ static _INLINE_ void predict_copper (void)
     if (state == COP_read2) {
 	w1 = cop_state.i1;
 	if (w1 & 1) {
-	    w2 = CHIPMEM_WGET (ip&0x000FFFFF);
+	    w2 = CHIPMEM_WGET (ip & chipmem_mask);
 	    if (w2 & 1)
 		goto done;
 	    state = COP_wait;
@@ -2730,9 +3034,9 @@ static _INLINE_ void predict_copper (void)
 
     while (c_hpos + 1 < maxhpos) {
 	if (state == COP_read1) {
-	    w1 = CHIPMEM_WGET (ip&0x000FFFFF);
+	    w1 = CHIPMEM_WGET (ip & chipmem_mask);
 	    if (w1 & 1) {
-		w2 = CHIPMEM_WGET ((ip + 2)&0x000FFFFF);
+		w2 = CHIPMEM_WGET ((ip + 2) & chipmem_mask);
 		if (w2 & 1)
 		    break;
 		state = COP_wait;
@@ -2931,7 +3235,7 @@ static _INLINE_ void update_copper (int until_hpos)
 
 	case COP_read1_wr_in2:
 	case COP_read1:
-	    cop_state.i1 = CHIPMEM_WGET (cop_state.ip&0x000FFFFF);
+	    cop_state.i1 = CHIPMEM_WGET (cop_state.ip & chipmem_mask);
 	    cop_state.ip += 2;
 	    cop_state.state = cop_state.state == COP_read1 ? COP_read2 : COP_read2_wr_in2;
 	    break;
@@ -2941,7 +3245,7 @@ static _INLINE_ void update_copper (int until_hpos)
 	    return;
 
 	case COP_read2:
-	    cop_state.i2 = CHIPMEM_WGET (cop_state.ip&0x000FFFFF);
+	    cop_state.i2 = CHIPMEM_WGET (cop_state.ip & chipmem_mask);
 	    cop_state.ip += 2;
 	    if (cop_state.ignore_next) {
 		cop_state.ignore_next = 0;
@@ -3153,7 +3457,7 @@ static __inline__ void do_sprites_1 (int num, int cycle, int hpos)
     if (!dmaen (DMA_SPRITE))
 	return;
     if (s->state == SPR_restart || vpos == sprite_vblank_endline) {
-	register uae_u16 data = CHIPMEM_WGET (s->pt&0x000FFFFF);
+	register uae_u16 data = CHIPMEM_WGET (s->pt & chipmem_mask);
 	s->pt += (sprite_width >> 3);
 	if (cycle == 0) {
 	    SPRxPOS_1 (data, num, hpos);
@@ -3166,17 +3470,17 @@ static __inline__ void do_sprites_1 (int num, int cycle, int hpos)
 	    mousehack_handle (sprctl[0], sprpos[0]);
 
 	if (!cycle)
-	    SPRxDATA_1 (CHIPMEM_WGET (s->pt&0x000FFFFF), num);
+	    SPRxDATA_1 (CHIPMEM_WGET (s->pt & chipmem_mask), num);
 	else
-	    SPRxDATB_1 (CHIPMEM_WGET (s->pt&0x000FFFFF), num);
+	    SPRxDATB_1 (CHIPMEM_WGET (s->pt & chipmem_mask), num);
 	s->pt += 2;
 	switch (sprite_width)
 	    {
 	    case 64:
 	    {
-		uae_u32 data32 = CHIPMEM_WGET (s->pt&0x000FFFFF); s->pt+=2;
-		uae_u32 data641 = CHIPMEM_WGET (s->pt&0x000FFFFF); s->pt+=2;
-		uae_u32 data642 = CHIPMEM_WGET (s->pt&0x000FFFFF); s->pt+=2;
+		uae_u32 data32 = CHIPMEM_WGET (s->pt & chipmem_mask); s->pt+=2;
+		uae_u32 data641 = CHIPMEM_WGET (s->pt & chipmem_mask); s->pt+=2;
+		uae_u32 data642 = CHIPMEM_WGET (s->pt & chipmem_mask); s->pt+=2;
 		    if (cycle == 0) {
 			sprdata[num][3] = data642;
 			sprdata[num][2] = data641;
@@ -3190,7 +3494,7 @@ static __inline__ void do_sprites_1 (int num, int cycle, int hpos)
 	    break;
 	    case 32:
 	    {	
-		uae_u32 data32 = CHIPMEM_WGET (s->pt&0x000FFFFF); s->pt+=2;
+		uae_u32 data32 = CHIPMEM_WGET (s->pt & chipmem_mask); s->pt+=2;
 		    if (cycle == 0)
 			sprdata[num][1] = data32;
 		    else
@@ -3532,9 +3836,11 @@ void customreset (void)
 
     if (! savestate_state)
     {
-	for (i = 0; i < 32; i++)
+	for (i = 0; i < 256; i++)
 	{
-		current_colors.color_uae_regs_ecs[i] = 0;
+		if (i < 32)
+		    current_colors.color_uae_regs_ecs[i] = 0;
+		current_colors.color_regs_aga[i] = 0;
 		current_colors.acolors[i] = xcolors[0];
 	}
 
@@ -3610,7 +3916,7 @@ void customreset (void)
 
     init_regtypes ();
 
-    sprite_buffer_res = RES_LORES;
+    sprite_buffer_res = bu_aga ? RES_HIRES : RES_LORES;
     if (savestate_state == STATE_RESTORE)
     {
 	    uae_u16 v;
@@ -4386,8 +4692,12 @@ uae_u8 *restore_custom_agacolors (uae_u8 *src)
 {
     int i;
 
-    for (i = 0; i < 256; i++)
-	/*current_colors.color_regs_aga[i] = */ RL;
+    for (i = 0; i < 256; i++) {
+	uae_u32 cr = RL;
+	current_colors.color_regs_aga[i] = cr;
+	if (bu_aga)
+	    current_colors.acolors[i] = aga_rgb24_to_xcol (cr);
+    }
     return src;
 }
 
@@ -4398,7 +4708,7 @@ uae_u8 *save_custom_agacolors (int *len)
 
     dstbak = dst = (uae_u8 *)malloc (256*4);
     for (i = 0; i < 256; i++)
-	SL (0); //current_colors.color_regs_aga[i]);
+	SL (current_colors.color_regs_aga[i]);
     *len = dst - dstbak;
     return dstbak;
 }
