@@ -91,6 +91,18 @@ class Amiga{
   ende(){this.halt();this.M=null;}
 }
 window.Amiga=Amiga;window.tonAn=tonAn;
+/* Synthetisches Chinon-Diskettenklackern (16 ms Impuls, gecacht) + Stereo-Boing-Klang fuer das Menue-Intro */
+let klickBuf=null;
+window.amigaKlick=(spur,pan)=>{if(!ctx||ctx.state!=='running')return;const t0=ctx.currentTime;
+  if(pan!==undefined){const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain(),dest=ctx.createStereoPanner?(()=>{const p=ctx.createStereoPanner();p.pan.value=Math.max(-.85,Math.min(.85,pan));p.connect(gain);return p;})():gain;
+    o.type='triangle';o.frequency.setValueAtTime(145,t0);o.frequency.exponentialRampToValueAtTime(46,t0+.22);
+    o2.type='sine';o2.frequency.setValueAtTime(320,t0);o2.frequency.exponentialRampToValueAtTime(92,t0+.16);
+    g.gain.setValueAtTime(.18,t0);g.gain.exponentialRampToValueAtTime(.001,t0+.23);
+    o.connect(g);o2.connect(g);g.connect(dest);o.start(t0);o2.start(t0);o.stop(t0+.24);o2.stop(t0+.18);return;}
+  if(!klickBuf||klickBuf.sampleRate!==R){const n=Math.round(R*.016);klickBuf=ctx.createBuffer(1,n,R);const d=klickBuf.getChannelData(0);
+    for(let i=0;i<n;i++){const s=i/R,env=Math.exp(-s*290);d[i]=env*(Math.sin(s*1180)*.65+Math.sin(s*6800)*Math.exp(-s*900)*.35);}}
+  const q=ctx.createBufferSource(),g=ctx.createGain();q.buffer=klickBuf;q.playbackRate.value=.93+((spur|0)&3)*.03;g.gain.value=.055;
+  q.connect(g);g.connect(gain);q.start(t0);};
 /* Fuer die Messung: wie viel Ton liegt noch in der Schlange, wie weit hinkt die Tonuhr */
 window.tonStand=A=>ctx?{voll:A&&A.pos?A.pos/R-A.front:0,uhr:ctx.currentTime,aus:ctx.outputLatency||0,basis:ctx.baseLatency||0,st:ctx.state+(ringGeht?'/ring':'/stueck')+(sicherTon?'/sicher':'')+'@'+R,luecken:(x=>x?(x.underrunEvents!==undefined?x.underrunEvents:x.fallbackFramesEvents):'?')(ctx.playbackStats||ctx.playoutStats)}:{};
 })();

@@ -1,7 +1,7 @@
 /* Oberflaeche: alles mit Pfeilen, OK und Zurueck bedienbar. */
 (function(){'use strict';
-const ui=document.getElementById('ui'),meld=document.getElementById('meldung'),lampe=document.getElementById('lampe'),datei=document.getElementById('datei'),bild=document.getElementById('bild');
-const W=Speicher;let zur=()=>{},A=null,S=null,ST=null,einst=null,imSpiel=false,lernen=null,tast=false,pausiert=false,mt=0,belegt=false,STDK={},CRTDEF='aus';
+const ui=document.getElementById('ui'),meld=document.getElementById('meldung'),lampe=document.getElementById('lampe'),ladebild=document.getElementById('ladebild'),datei=document.getElementById('datei'),bild=document.getElementById('bild');
+const W=Speicher;let zur=()=>{},A=null,S=null,ST=null,einst=null,imSpiel=false,lernen=null,tast=false,pausiert=false,mt=0,belegt=false,STDK={},CRTDEF='aus',FLOPPY=true,introAus=null;
 /* ---------- Bausteine ---------- */
 const el=(n,a={},...k)=>{const e=document.createElement(n);for(const x in a)x==='class'?e.className=a[x]:x.startsWith('on')?e[x]=a[x]:e.setAttribute(x,a[x]);for(const x of k.flat(9))if(x!=null)e.append(x);return e;};
 const b=(txt,f,cls='',klein)=>{const e=el('button',{class:cls,tabindex:'-1'},txt,klein?el('small',{},klein):null);e.onclick=()=>{if(!belegt){fokus(e);f(e);}};return e;};
@@ -10,8 +10,14 @@ const absaetze=x=>x.split('\n').map(z=>el('p',{},z));
 const navFuss=()=>el('div',{class:'navfuss','aria-hidden':'true'},t('navFuss'));
 function fokus(e){const o=ui.querySelector('.fokus');if(o)o.classList.remove('fokus');if(e){e.classList.add('fokus');e.focus({preventScroll:true});
   const r=e.getBoundingClientRect(),u=ui.getBoundingClientRect();if(r.top<u.top+12)ui.scrollTop=e.offsetTop<140?0:ui.scrollTop+r.top-u.top-24;else if(r.bottom>u.bottom-12)ui.scrollTop+=r.bottom-u.bottom+24;}}
-function zeige(art,zurueck,inhalt,wo){ui.className=art||'';ui.textContent='';ui.append(...inhalt.flat(9).filter(Boolean));ui.scrollTop=0;zur=zurueck;const k=[...ui.querySelectorAll('button')];fokus((wo&&(k.find(x=>x.dataset.id===wo)||k.find(x=>x.textContent.startsWith(wo))))||ui.querySelector('.zuerst')||k[0]);}
-function meldung(x,ms=3500){clearTimeout(mt);meld.textContent=x||'';meld.style.display=x?'block':'none';if(x&&ms)mt=setTimeout(()=>meld.style.display='none',ms);}
+function zeige(art,zurueck,inhalt,wo){if(introAus){introAus();introAus=null;}ui.className=art||'';ui.textContent='';ui.append(...inhalt.flat(9).filter(Boolean));ui.scrollTop=0;zur=zurueck;const k=[...ui.querySelectorAll('button')];fokus((wo&&(k.find(x=>x.dataset.id===wo)||k.find(x=>x.textContent.startsWith(wo))))||ui.querySelector('.zuerst')||k[0]);}
+function meldung(x,ms=3500){clearTimeout(mt);meld.className='';meld.textContent=x||'';meld.style.display=x?'block':'none';if(x&&ms)mt=setTimeout(()=>meld.style.display='none',ms);}
+function guruMeldung(x,ms=10000){clearTimeout(mt);meld.className='guru';meld.textContent='';meld.append(el('b',{},t('guruKopf')),el('span',{},x));meld.style.display='block';if(ms)mt=setTimeout(()=>{meld.style.display='none';meld.className='';},ms);}
+function bootZeigen(s,e,hd){const sys=(e.aga?'Amiga 1200 · AGA':'Amiga 500 · OCS/ECS')+' · '+((e.aga||e.cpu==='020')?'68EC020':'68000')+' · '+(e.speicher==='6m'?'6 MB':e.speicher==='2m'?'3 MB':e.speicher==='1m'?'2 MB':'1 MB');
+  ladebild.textContent='';ladebild.append(el('div',{class:'copper oben'}),el('div',{class:'lbox'},el('div',{class:'ldisk'}),el('div',{class:'schlitz'}),
+    el('div',{class:'ltitel'},s.name),el('div',{class:'lsys'},sys),el('div',{class:'lspur',id:'bootspur'},hd?'DH0 · IDE HARD DISK':'DF0 · TRACK 00'),el('div',{class:'lsub'},t('bootSub'))),el('div',{class:'copper unten'}));
+  ladebild.style.display='flex';}
+function bootAus(){if(ladebild.style.display!=='none'){ladebild.style.display='none';ladebild.textContent='';}}
 /* Naechster Knopf in Pfeilrichtung: gleiche Reihe zuerst, sonst genau eine Reihe weiter. Auf und ab bleibt die Spalte gemerkt. */
 let spalte=null;
 function lauf(ri){const k=[...ui.querySelectorAll('button')],a=ui.querySelector('.fokus');if(!a)return fokus(k[0]);const R=a.getBoundingClientRect(),seit=ri==='left'||ri==='right',mx=!seit&&spalte&&spalte.e===a?spalte.x:(R.left+R.right)/2,my=(R.top+R.bottom)/2;let best,wert=1e9;
@@ -72,7 +78,7 @@ async function haupt(wo){await autoGesichert.catch(()=>{});const s=(await W.alle
     el('p',{class:'unter'},t('unter')),
     el('div',{class:'reihe spiele'},weiterB,b(t('freiB')+' ('+FREI.length+')',()=>freiListe(),weiterB?'k-frei':'haupt',t('freiK')),b(t('laden'),()=>waehle(),'',t('ladenK')),b(t('allg'),()=>allgemein(),'',t('allgK')),b(t('hilfe'),()=>hilfe(()=>haupt(t('hilfe'))),'',t('hilfeK')),
       s.map((x,i)=>{const e=b('',()=>spielseite(x),'karte'),hd=x.disks.some(d=>d.hdf);e.append(bilder[i]?el('img',{src:bilder[i],alt:''}):el('span',{class:hd?'disk hd':'disk','aria-hidden':'true'}),el('span',{class:'ktext'},x.name,klein(x)?el('small',{},klein(x)):null));e.dataset.id=x.id;return e;})),
-    s.length?null:el('p',{},t('leer')),el('div',{class:'reihe klein'},b(t('alleSp'),()=>extern('https://bruuxer.com/online-games.html','bruuxer.com',()=>haupt(t('alleSp')))),b('Bruuxer.com',()=>extern('https://bruuxer.com/','bruuxer.com',()=>haupt('Bruuxer.com')))),navFuss()].map(x=>x),wo);
+    s.length?null:el('p',{},t('leer')),el('div',{class:'reihe klein'},b(t('introB'),()=>bruuxerIntro(()=>haupt(t('introB')))),b(t('alleSp'),()=>extern('https://bruuxer.com/online-games.html','bruuxer.com',()=>haupt(t('alleSp')))),b('Bruuxer.com',()=>extern('https://bruuxer.com/','bruuxer.com',()=>haupt('Bruuxer.com')))),navFuss()].map(x=>x),wo);
   }
 /* Fremde Seite nur nach Rueckfrage, sonst ist mit einem Fehlklick alles weg */
 const extern=(url,x,z)=>frage(t('oeffneF',x),()=>location.assign(url),z);
@@ -94,7 +100,52 @@ async function freiSeite(f){const da=await freiDa(f);if(da&&!da.vor){Object.assi
 const freiHolen=f=>sicher(async()=>{belegt=true;meldung(t('lese'),0);let r;try{const a=await fetch(f.datei);if(!a.ok)throw 0;r=await Import.importieren([new File([await a.arrayBuffer()],f.datei.replace(/^.*\//,''))]);}catch(e){belegt=false;return meldung(t('freiFehl'),7000);}
   belegt=false;meldung('');if(r.spiele[0])return starte(r.spiele[0]);ergebnis(r,()=>freiSeite(f));});
 const lade=u=>{const a=el('a',{href:u,download:''});document.body.append(a);a.click();a.remove();};
-const lizenz=z=>zeige('',z,[el('h1',{},t('lizenz')),el('div',{class:'reihe'},b(t('zurueck'),z,'zuerst'),b(t('quelle'),()=>lade('quellcode.zip')),b(t('gpl'),()=>extern('GPL-2.txt','GPL-2.txt',()=>lizenz(z)))),absaetze(t('lizenzT'))]);
+const lizenz=z=>zeige('',z,[el('h1',{},t('lizenz')),el('div',{class:'reihe'},b(t('zurueck'),z,'zuerst'),b(t('introB'),()=>bruuxerIntro(()=>lizenz(z))),b(t('quelle'),()=>lade('quellcode.zip')),b(t('gpl'),()=>extern('GPL-2.txt','GPL-2.txt',()=>lizenz(z)))),absaetze(t('lizenzT'))]);
+/* Kultiges Amiga Boing-Ball & Copper-Cracktro (nur im Menue aktiv -> 0% Last im Spiel) */
+function bruuxerIntro(z){tonAn();const cv=el('canvas'),kn=b(t('zurueck'),z,'introknopf zuerst');
+  zeige('',z,[el('div',{class:'introwrap'},cv,kn)]);
+  const x=cv.getContext('2d');let raf=0,bx=.32,by=.34,vx=.0052,vy=0,rot=0,sc=0,letzt=performance.now();const txt=t('introScroll'),tilt=.28,ct=Math.cos(tilt),st=Math.sin(tilt);
+  const frame=now=>{raf=requestAnimationFrame(frame);const dt=Math.min(2.2,(now-letzt)/16.67);letzt=now;
+    const W=cv.width=innerWidth,H=cv.height=innerHeight,R=Math.round(Math.min(W,H)*.155);
+    x.fillStyle='#090516';x.fillRect(0,0,W,H);
+    /* 1. Klassisches violettes 1984-Amiga-Gitter (Rueckwand + Boden) */
+    const gx0=W*.14,gx1=W*.86,gy0=H*.14,gy1=H*.75,gb=H*.9;
+    x.strokeStyle='rgba(172,62,235,.55)';x.lineWidth=Math.max(1.4,W/640);x.beginPath();
+    for(let i=0;i<=12;i++){const px=gx0+(gx1-gx0)*i/12,fx=W*.03+(W*.94)*i/12;x.moveTo(px,gy0);x.lineTo(px,gy1);x.lineTo(fx,gb);}
+    for(let j=0;j<=8;j++){const py=gy0+(gy1-gy0)*j/8;x.moveTo(gx0,py);x.lineTo(gx1,py);}
+    for(let j=1;j<=4;j++){const k=j/4,py=gy1+(gb-gy1)*(k*k),lx=gx0+(W*.03-gx0)*(k*k),rx=gx1+(W*.97-gx1)*(k*k);x.moveTo(lx,py);x.lineTo(rx,py);}
+    x.stroke();
+    /* 2. Regenbogen-Copperbars & BUUSTAR · BRUUXER Titel */
+    const cols=['#ff2e38','#ff8a24','#ffe04d','#39d87d','#36a8ff','#9055ff'];
+    for(let i=0;i<6;i++){const cy=H*.1+Math.sin(now*.0032+i*.55)*H*.032;const gr=x.createLinearGradient(0,cy-7,0,cy+7);
+      gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(.5,cols[i]);gr.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=gr;x.fillRect(0,cy-7,W,14);}
+    x.textAlign='center';x.font=`900 ${Math.round(H*.072)}px system-ui,sans-serif`;
+    x.fillStyle='rgba(0,0,0,.65)';x.fillText('BUUSTAR 1.0 · BRUUXER',W/2+3,H*.115+3);
+    const tg=x.createLinearGradient(0,H*.05,0,H*.13);tg.addColorStop(0,'#ffe799');tg.addColorStop(.55,'#ff8c38');tg.addColorStop(1,'#ff4438');
+    x.fillStyle=tg;x.fillText('BUUSTAR 1.0 · BRUUXER',W/2,H*.115);
+    /* 3. Physik + Stereo-Boing beim Aufprall */
+    bx+=vx*dt;vy+=.00058*dt;by+=vy*dt;rot+=vx*7.5*dt;
+    if(bx<.2){bx=.2;vx=Math.abs(vx);if(window.amigaKlick)amigaKlick(0,-.7);}
+    else if(bx>.8){bx=.8;vx=-Math.abs(vx);if(window.amigaKlick)amigaKlick(0,.7);}
+    if(by>.74){by=.74;vy=-.0225;if(window.amigaKlick)amigaKlick(0,bx*1.6-.8);}
+    const cx=bx*W,cy=by*H;
+    /* Weicher Schatten auf dem Gitter */
+    x.fillStyle='rgba(0,0,0,.48)';x.beginPath();x.arc(cx+R*.22,cy+R*.12,R*.98,0,6.2832);x.fill();
+    /* 3D-karierter rot-weisser Boing-Ball (8x16 Kugelfelder, um 16 Grad geneigt) */
+    const pt=(la,lo)=>{const cl=Math.cos(la),sl=Math.sin(la),x0=cl*Math.sin(lo),y0=sl,z0=cl*Math.cos(lo);return[cx+R*(x0*ct-y0*st),cy-R*(x0*st+y0*ct)];};
+    for(let i=0;i<8;i++){const la0=(i/8-.5)*Math.PI,la1=((i+1)/8-.5)*Math.PI;
+      for(let j=0;j<16;j++){const lo0=(j/16)*6.2832+rot,lo1=((j+1)/16)*6.2832+rot,zm=Math.cos((la0+la1)*.5)*Math.cos((lo0+lo1)*.5);
+        if(zm<-.08)continue;const [ax,ay]=pt(la0,lo0),[bx1,by1]=pt(la0,lo1),[cx1,cy1]=pt(la1,lo1),[dx1,dy1]=pt(la1,lo0),hell=.62+.38*Math.max(0,zm);
+        x.fillStyle=((i+j)&1)?`rgb(${Math.round(236*hell)},${Math.round(28*hell)},${Math.round(36*hell)})`:`rgb(${Math.round(244*hell)},${Math.round(247*hell)},${Math.round(255*hell)})`;
+        x.beginPath();x.moveTo(ax,ay);x.lineTo(bx1,by1);x.lineTo(cx1,cy1);x.lineTo(dx1,dy1);x.closePath();x.fill();}}
+    /* 4. Klassische Demoszene-Sinus-Laufschrift unten */
+    const fs=Math.max(16,Math.round(H*.038)),cw=fs*.64;x.font=`800 ${fs}px ui-monospace,Consolas,monospace`;
+    sc=(sc+2.5*dt)%(txt.length*cw);const startIdx=Math.floor(sc/cw),offX=-(sc%cw);
+    for(let i=0,n=Math.ceil(W/cw)+2;i<n;i++){const ch=txt[(startIdx+i)%txt.length];if(ch===' ')continue;
+      const px=offX+i*cw,py=H*.93+Math.sin(now*.005+(startIdx+i)*.32)*H*.022;
+      x.fillStyle='rgba(0,0,0,.7)';x.fillText(ch,px+2,py+2);x.fillStyle=((startIdx+i)&4)?'#ffcf6e':'#7cd4ff';x.fillText(ch,px,py);}
+  };
+  raf=requestAnimationFrame(frame);introAus=()=>cancelAnimationFrame(raf);}
 let nachWahl=null;
 function waehle(f){nachWahl=f||null;if(navigator.userActivation&&!navigator.userActivation.isActive)return meldung(t('okBitte'));datei.value='';datei.click();}
 datei.onchange=()=>sicher(async()=>{const l=[...datei.files];if(!l.length)return;belegt=true;meldung(t('lese'),0);const r=await Import.importieren(l);await kickVorgabe(r.spiele);belegt=false;meldung('');protokoll('IMPORT '+r.spiele.map(x=>x.name+':'+x.disks.length)+' kick='+r.kicks.length+' fehler='+r.fehler.map(x=>x[0]+'/'+x[1]));
@@ -132,6 +183,7 @@ async function entferne(s){await autoGesichert.catch(()=>{});const andere=(await
 async function allgemein(wo){const k=(await W.hol('werte','kicks'))||[],z=()=>haupt(t('allg'));
   zeige('',z,[el('h1',{},t('allg')),el('div',{class:'liste zeile'},zeile(t('sprache'),sprache()?'English':'Deutsch',()=>{sprache(1-sprache());W.setz('werte','sprache',sprache());allgemein();}),
       zeile(t('e_crt'),t('crt_'+CRTDEF),()=>{const l=['aus','fein','stark'];CRTDEF=l[(l.indexOf(CRTDEF)+1)%l.length];W.setz('werte','crt',CRTDEF);allgemein(t('e_crt'));}),
+      zeile(t('e_floppy'),t(FLOPPY?'an':'aus'),()=>{FLOPPY=!FLOPPY;W.setz('werte','floppy',FLOPPY);allgemein(t('e_floppy'));}),
       zeile(t('kicks'),'',()=>waehle(r=>r.kicks.length?(meldung(t('kickNeu'),6000),allgemein()):ergebnis(r,()=>allgemein()))),
       k.map(x=>zeile('Kickstart: '+x.name,t('entf'),()=>frage(t('kickW',x.name),async()=>{await W.weg('dateien',x.id);await W.setz('werte','kicks',k.filter(y=>y.id!==x.id));allgemein();},()=>allgemein())))),
     el('p',{},t('kicksK')),el('div',{class:'reihe'},b(t('lizenz'),()=>lizenz(()=>allgemein(t('lizenz')))),b(t('zurueck'),z)),navFuss()],wo);}
@@ -150,7 +202,9 @@ async function optionen(s,z,wo){const k=(await W.hol('werte','kicks'))||[],e=ein
     await W.setz('spiele',s.id,s);if(n==='kick')await W.setz('werte','letzteKick',w);if(S&&S.id===s.id){S=s;Object.assign(einst,einstVon(s));if(n==='modus')karteNeu();if(n==='bild')einpassen();if(n==='crt'&&A)A.setCrt(w);if(n==='halten')ST.fest=0;if(n==='spieler2')Tasten.setSp2(!!w&&einst.modus!=='maus');}optionen(s,z,l);};
   const rund=(n,l,w,f)=>zeile(t(l),f(e[n]),()=>setz(n,w[(w.indexOf(e[n])+1)%w.length],t(l))),anaus=x=>t(x?'an':'aus');
   zeige(imSpiel?'ueber':'',z,[el('h2',{},s.name+' · '+t('einstB')),el('div',{class:'liste zeile'},
-    rund('modus','m_modus',['joy','maus'],x=>t(x)),rund('bild','e_bild',['normal','gross','breit'],x=>t('b_'+x)),rund('crt','e_crt',['aus','fein','stark'],x=>t('crt_'+x)),rund('halten','e_halten',[false,'lr','alle'],x=>x?t('h_'+x):t('aus')),rund('tipp','e_tipp',['normal','fein'],x=>t('t_'+x)),rund('dauer','e_dauer',[false,true],anaus),
+    rund('modus','m_modus',['joy','maus'],x=>t(x)),rund('bild','e_bild',['normal','gross','breit'],x=>t('b_'+x)),rund('crt','e_crt',['aus','fein','stark'],x=>t('crt_'+x)),
+    zeile(t('e_floppy'),t(FLOPPY?'an':'aus'),()=>{FLOPPY=!FLOPPY;W.setz('werte','floppy',FLOPPY);optionen(s,z,t('e_floppy'));}),
+    rund('halten','e_halten',[false,'lr','alle'],x=>x?t('h_'+x):t('aus')),rund('tipp','e_tipp',['normal','fein'],x=>t('t_'+x)),rund('dauer','e_dauer',[false,true],anaus),
     rund('spieler2','e_sp2',[false,true],x=>x?t('sp2_an'):t('aus')),
     rund('aga','e_aga',[false,true],x=>t(x?'aga_1':'aga_0')),
     rund('kick','e_kick',['aros',...k.map(x=>x.id)],x=>x==='aros'?t('e_aros'):'Kickstart: '+((k.find(y=>y.id===x)||{}).name||'?')),
@@ -196,17 +250,17 @@ async function starte(s,stand){await sicher(async()=>{belegt=true;meldung(t('sta
   try{const neu=await new Amiga().bereit(v);if(stand){neu.df=stand.df;neu.nr=100;}else l.forEach(([d,id],i)=>neu.diskette(i,d,id));A=neu;}
   catch(x){S=null;weg();await spielseite(N).catch(()=>haupt());throw x;}
   const fr=freiVon(S);if(fr&&fr.turbo)A.turbo=an=>meldung(an?t('laedt'):'',0);
-  if(!stand&&!kick&&(S.vor||hdf||e.aga||e.speicher==='2m'||e.speicher==='6m'||e.cpu==='020')){A.schnell=true;A.vor=S.vor?(fr?fr.vor:S.vor):(hdf?1600:1000);A.fertig=()=>{meldung('');protokoll('VORGESPULT '+Math.round(performance.now()-A.stat.t)+' ms');};}
+  if(!stand&&!kick&&(S.vor||hdf||e.aga||e.speicher==='2m'||e.speicher==='6m'||e.cpu==='020')){A.schnell=true;A.vor=S.vor?(fr?fr.vor:S.vor):(hdf?1600:1000);A.fertig=()=>{bootAus();meldung('');protokoll('VORGESPULT '+Math.round(performance.now()-A.stat.t)+' ms');};}
   let arosFr=0,arosOk=false,arosRes=0,arosTipp=false;
   ST=new Tasten.Steuerung(A.M,einst,karteVon(S,einst.modus),sonder);gespielt=false;A.neu=()=>{if(!A.vor){gespielt=true;
-    if(einst.kick==='aros'&&!arosTipp&&(++arosFr%60)===0){const ex=A.M._bu_peek(4)>>>0;if(ex>=0x400&&ex<0x600000)arosOk=true;else if(arosOk&&ex===0){arosOk=false;if(++arosRes>=2){arosTipp=true;meldung(t('arosTipp'),9000);}}}}ST.bild();};
+    if(einst.kick==='aros'&&!arosTipp&&(++arosFr%60)===0){const ex=A.M._bu_peek(4)>>>0;if(ex>=0x400&&ex<0x600000)arosOk=true;else if(arosOk&&ex===0){arosOk=false;if(++arosRes>=2){arosTipp=true;guruMeldung(t('arosTipp'),10000);}}}}ST.bild();};
   imSpiel=true;bild.style.display='block';A.passen(einst.bild);A.setCrt(einst.crt);
-  S.zeit=Date.now();await W.setz('spiele',S.id,S);belegt=false;if(A.vor)meldung(t('vorAuto'),0);else meldung(kick||stand||einst.kick==='aros'?(stand?'':t('tipp')):t('kickFehlt'),7000);protokoll('START '+S.name+' df='+A.df+(hdf?' dh0':''));weiter();if(mitZeiger)meldung(t('zeiger'),12000);});}
+  S.zeit=Date.now();await W.setz('spiele',S.id,S);belegt=false;if(A.vor){meldung('');bootZeigen(S,einst,!!hdf);}else{bootAus();meldung(kick||stand||einst.kick==='aros'?(stand?'':t('tipp')):t('kickFehlt'),7000);}protokoll('START '+S.name+' df='+A.df+(hdf?' dh0':''));weiter();if(mitZeiger)meldung(t('zeiger'),12000);});}
 function weiter(){ui.className='leer';ui.textContent='';einpassen();tast=false;if(document.activeElement)document.activeElement.blur();ST.alleLos();Tasten.setSp2(!!einst.spieler2&&einst.modus!=='maus');A.los();}
 function sonder(a){if(a==='s:menu')menu();else if(a==='s:pause'){pausiert=true;ST.alleLos();A.halt();meldung(t('pause'),0);}else if(a==='s:vor')spulen();else if(a==='s:kb')senden();
   else if(a==='s:maus'){einst.modus=einst.modus==='maus'?'joy':'maus';S.einst.modus=einst.modus;W.setz('spiele',S.id,S);karteNeu();meldung(t('m_modus')+': '+t(einst.modus)+(einst.modus==='maus'?' · '+t('mausTipp'):''),einst.modus==='maus'?6000:2500);}else if(a==='x:dauerAn'||a==='x:dauerAus')meldung(t(a.slice(2)));}
-function spulStopp(){A.schnell=false;A.vor=0;meldung('');}
-function spulen(){ST.alleLos();A.vor=0;A.schnell=true;meldung(t('vorAn'),0);}
+function spulStopp(){A.schnell=false;A.vor=0;bootAus();meldung('');}
+function spulen(){ST.alleLos();A.vor=0;bootAus();A.schnell=true;meldung(t('vorAn'),0);}
 /* Beschriebene Disketten (Bestenlisten) und automatischen Spielstand auf dem Geraet behalten */
 let gesichert=Promise.resolve(),autoGesichert=Promise.resolve(),gespielt=false;const offen=new Map();
 function sichern(){if(A&&A.M){for(const lw of [0,1]){const d=A.df[lw]&&A.beschrieben(lw);if(d)offen.set(A.df[lw],d);}const hd=A.hdfBeschrieben();if(hd)offen.set(A.hdfId,hd);}
@@ -215,13 +269,13 @@ function autoSpeichern(){if(!imSpiel||!A||!A.M||!S||A.vor||!gespielt)return auto
   let roh,vorschau;try{roh=Abbild.packen(A.M.HEAPU8);vorschau=A.vorschau();}catch(e){protokoll('FEHLER '+e);return autoGesichert;}
   const id=S.id,df=A.df.slice(),x={kern:KERN,zeit:Date.now(),bild:vorschau};
   return autoGesichert=autoGesichert.catch(()=>{}).then(async()=>{const d=await Zip.gz(roh);await W.setz('staende',id+':auto',Object.assign({df,daten:d},x));await W.setz('werte','zuletzt',Object.assign({id,nr:'auto'},x));protokoll('AUTOSTAND '+d.length);}).catch(e=>protokoll('FEHLER '+e));}
-function menu(wo){A.halt();ST.alleLos();ST.dauer=false;Tasten.setSp2(false);sichern().catch(e=>{protokoll('FEHLER '+e);meldung(t('diskOffen'),7000);});const z=()=>weiter(),floppies=S.disks.filter(d=>!d.hdf);
+function menu(wo){bootAus();A.halt();ST.alleLos();ST.dauer=false;Tasten.setSp2(false);sichern().catch(e=>{protokoll('FEHLER '+e);meldung(t('diskOffen'),7000);});const z=()=>weiter(),floppies=S.disks.filter(d=>!d.hdf);
   zeige('ueber',z,[el('h2',{},S.name+' · '+t('menu')),tippVon(S),el('div',{class:'reihe'},b(t('m_weiter'),z,'haupt'),b(t('m_vor'),()=>{weiter();spulen();}),b(t('m_taste'),()=>senden()),einst.modus==='maus'?null:b(t('m_klick'),()=>{weiter();ST.klick=10;})),
     el('div',{class:'reihe'},b(t('m_sp'),()=>standwahl(S,true,()=>menu(t('m_sp')))),b(t('m_la'),()=>standwahl(S,false,()=>menu(t('m_la')))),floppies.length>1?b(t('m_disk'),()=>wechsel()):null),
     el('div',{class:'reihe'},b(t('m_modus')+': '+t(einst.modus),()=>{sonder('s:maus');menu(t('m_modus'));}),b(t('tastenB'),()=>belegung(S,()=>menu(t('tastenB')))),b(t('einstB'),()=>optionen(S,()=>menu(t('einstB'))))),
     el('div',{class:'reihe'},b(t('m_neu'),()=>frage(t('neuF'),()=>starte(S),()=>menu(t('m_neu')))),b(t('m_ende'),()=>frage(t('endeF'),beenden,()=>menu(t('m_ende'))),'rot'))],wo);}
 async function beenden(){autoSpeichern();try{await sichern();}catch(e){return frage(t('diskVerlust'),()=>{offen.clear();gesichert=Promise.resolve();schluss();},()=>menu(t('m_ende')));}schluss();}
-function weg(){A=null;ST=null;imSpiel=false;Tasten.setSp2(false);bild.style.display='none';lampe.style.display='none';meldung('');}
+function weg(){bootAus();A=null;ST=null;imSpiel=false;Tasten.setSp2(false);bild.style.display='none';lampe.style.display='none';meldung('');}
 function schluss(){const s=S;A.ende();weg();S=null;spielseite(s);}
 /* Tastatur ueber dem laufenden Spiel */
 function senden(){ST.alleLos();const z=()=>weiter();zeige('ueber unten',z,[tastatur(a=>ST.tippen(a),z)],'Space');einpassen();A.los();}
@@ -239,14 +293,26 @@ async function standwahl(s,sp,z){await autoGesichert.catch(()=>{});const st=awai
 async function speichere(s,i){belegt=true;meldung(t('speichere'),0);await autoGesichert.catch(()=>{});await new Promise(r=>setTimeout(r,30));
   try{const d=await A.einfrieren(),x={kern:KERN,zeit:Date.now(),bild:A.vorschau()};await W.setz('staende',s.id+':'+i,Object.assign({df:A.df.slice(),daten:d},x));await W.setz('werte','zuletzt',Object.assign({id:s.id,nr:i},x));gespielt=false;protokoll('STAND '+d.length);meldung(t('gesp'));}
   catch(er){protokoll('FEHLER '+er);meldung(t('spFehler'),6000);}belegt=false;menu(t('m_weiter'));}
-/* Lampe: zeigt Laufwerk und Spur (oder DH0 bei Festplatte), solange aktiv */
-let lt='';setInterval(()=>{const m=imSpiel&&A&&A.laeuft?A.M._bu_motor():0,n=m?'● '+(m&4?'DH0':m&1?'DF0 '+A.M._bu_spur(0):'DF1 '+A.M._bu_spur(1)):'';if(n!==lt){lt=n;lampe.textContent=n;lampe.className=m&4?'hd':'';lampe.style.display=n?'block':'none';}},250);
+/* Echte A500/A1200-Gehaeuse-LEDs (POWER mit Audio-Filter-Dimmung + DRIVE mit Spur) & Chinon-Diskettenklackern im selben 250-ms-Takt */
+let lt='',letzteSpur=-1,letzterMotor=0,letztePwr=-1,pwrBis=0;
+setInterval(()=>{const aktiv=imSpiel&&A&&A.laeuft&&A.M,m=aktiv?A.M._bu_motor():0;
+  if(!aktiv){letzterMotor=0;if(lt){lt='';lampe.style.display='none';}return;}
+  const sp0=m&1?A.M._bu_spur(0):0,sp1=m&2?A.M._bu_spur(1):0,pwr=!((A.M._bu_peek(0xbfe000)>>>16)&2)?1:0;
+  if(A.vor>0){const bs=document.getElementById('bootspur');if(bs)bs.textContent=m&4?'DH0 · IDE HARD DISK':'DF0 · TRACK '+String(sp0).padStart(2,'0');}
+  if(!A.schnell&&FLOPPY&&(m&3)){const akt=(m&1)?sp0:(100+sp1);if(akt!==letzteSpur||!(letzterMotor&3)){if(window.amigaKlick)amigaKlick(sp0);letzteSpur=akt;}}
+  letzterMotor=m;if(letztePwr<0)letztePwr=pwr;else if(pwr!==letztePwr){letztePwr=pwr;pwrBis=Date.now()+2500;}
+  const zeig=!A.vor&&(m||Date.now()<pwrBis),drvTxt=m&4?'DH0':m&1?'DF0 '+String(sp0).padStart(2,'0'):m&2?'DF1 '+String(sp1).padStart(2,'0'):'DRV';
+  const key=zeig?`${pwr}|${m}|${drvTxt}`:'';
+  if(key!==lt){lt=key;if(!zeig){lampe.style.display='none';return;}
+    lampe.textContent='';lampe.append(el('span',{class:'ledg'},'PWR',el('span',{class:pwr?'balken pwr':'balken pwr dim'})),
+      el('span',{class:'ledg'},el('span',{class:m&4?'balken drv hd':m?'balken drv an':'balken drv'}),drvTxt));
+    lampe.style.display='inline-flex';}},250);
 if(LOG)setInterval(()=>{if(!A||!A.laeuft)return;const s=A.stat,d=(performance.now()-s.t)/1000;protokoll(`fps=${(s.b/d).toFixed(1)} last=${(s.last/d/10).toFixed(0)}% leer=${s.leer} schnell=${A.schnell} ton=${(x=>x.st?`${x.st} schlange=${x.voll.toFixed(2)} uhr=${(x.uhr-performance.now()/1000).toFixed(2)} aus=${x.aus.toFixed(2)}/${x.basis.toFixed(2)} luecken=${x.luecken} stau=${s.stau|0}`:'-')(tonStand(A))} pc=${(A.M._bu_pc()>>>0).toString(16)}`);A.stat={b:0,last:0,leer:0,t:performance.now()};},5000);
 addEventListener('error',e=>protokoll('FEHLER '+e.message));addEventListener('unhandledrejection',e=>protokoll('FEHLER '+(e.reason&&e.reason.stack||e.reason)));
-window.__buu={get A(){return A;},get ST(){return ST;},get einst(){return einst;}};
+window.__buu={get A(){return A;},get ST(){return ST;},get einst(){return einst;},get floppy(){return FLOPPY;},guru:guruMeldung,intro:bruuxerIntro};
 /* ---------- Anfang ---------- */
 sicher(async()=>{if(!window.WebAssembly||!window.DecompressionStream||!window.indexedDB)return zeige('',()=>{},[el('h1',{},'Buustar'),el('p',{},t('altBrowser'))]);
-  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});const sp=await W.hol('werte','sprache');if(sp!==undefined)sprache(sp);STDK=(await W.hol('werte','stdk'))||{};const cr=await W.hol('werte','crt');if(cr)CRTDEF=cr;
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});const sp=await W.hol('werte','sprache');if(sp!==undefined)sprache(sp);STDK=(await W.hol('werte','stdk'))||{};const cr=await W.hol('werte','crt');if(cr)CRTDEF=cr;const fl=await W.hol('werte','floppy');if(fl!==undefined)FLOPPY=!!fl;
   if(await W.hol('werte','hinweis'))return haupt();
   zeige('',()=>history.back(),[el('div',{class:'leiste'},el('h1',{},el('b',{},'Buustar')),el('span',{class:'syspill'},'Amiga 500 / 1200 · AROS')),
     el('div',{class:'hinweiskarte'},el('h2',{},t('hinweisT')),el('p',{},t('hinweis')),el('p',{},t('hinweis2')),b(t('hinweisOk'),async()=>{await W.setz('werte','hinweis',Date.now());haupt();},'haupt'))]);});
