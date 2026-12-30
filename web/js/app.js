@@ -82,25 +82,26 @@ async function haupt(wo){await autoGesichert.catch(()=>{});const s=(await W.alle
   }
 /* Fremde Seite nur nach Rueckfrage, sonst ist mit einem Fehlklick alles weg */
 const extern=(url,x,z)=>frage(t('oeffneF',x),()=>location.assign(url),z);
-const hilfe=z=>zeige('',z,[el('h1',{},t('hilfe')),el('div',{class:'reihe'},b(t('woher'),()=>woher(()=>hilfe(z)),'haupt'),b(t('zurueck'),z)),absaetze(t('hilfeT'))]);
-const woher=z=>zeige('',z,[el('h1',{},t('woher')),absaetze(t('woherT')),el('div',{class:'reihe'},b(t('zurueck'),z,'zuerst'),b('itch.io',()=>extern('https://itch.io/games/downloadable/tag-amiga','itch.io',()=>woher(z))),b('Amiga Forever',()=>extern('https://www.amigaforever.com/games/','amigaforever.com',()=>woher(z))))]);
+const startKnopf=(nein,id)=>b(t('startB'),()=>imSpiel?frage(t('endeF'),()=>beenden(true),nein):haupt(id));
+const hilfe=z=>zeige('',z,[el('h1',{},t('hilfe')),el('div',{class:'reihe'},b(t('woher'),()=>woher(()=>hilfe(z)),'haupt'),b(t('startB'),z)),absaetze(t('hilfeT'))]);
+const woher=z=>zeige('',z,[el('h1',{},t('woher')),absaetze(t('woherT')),el('div',{class:'reihe'},b(t('zurueck'),z,'zuerst'),b(t('startB'),()=>haupt(t('hilfe'))),b('itch.io',()=>extern('https://itch.io/games/downloadable/tag-amiga','itch.io',()=>woher(z))),b('Amiga Forever',()=>extern('https://www.amigaforever.com/games/','amigaforever.com',()=>woher(z))))]);
 /* ---------- Freie Spiele ---------- */
 const anbieter=u=>/github/i.test(u)?'GitHub':/retroguru/i.test(u)?'Retroguru':'Aminet';
 const freiDa=async f=>(await W.alle('spiele')).find(s=>s.disks.some(d=>d.summe===f.summe));
 const freiListe=async wo=>{const l=(await W.alle('spiele')).flatMap(s=>s.disks.map(d=>d.summe));zeige('',()=>haupt(t('freiB')),[el('h1',{},t('freiB')+' ('+FREI.length+')'),el('p',{},t('freiP')),
   el('div',{class:'reihe spiele'},FREI.map(f=>{const bereit=f.datei||l.includes(f.summe),e=b('',()=>freiSeite(f),'karte');e.append(el('span',{class:'disk','aria-hidden':'true'}),el('span',{class:'ktext'},f.name,el('small',{},(bereit?t('frei1'):t('frei2',anbieter(f.url)))+' · '+f.autor.split('(')[0].trim())));return e;})),
-  b(t('zurueck'),()=>haupt(t('freiB'))),navFuss()],wo);};
+  el('div',{class:'reihe'},b(t('startB'),()=>haupt(t('freiB')))),navFuss()],wo);};
 async function freiSeite(f){const da=await freiDa(f);if(da&&!da.vor){Object.assign(da,{name:f.name,vor:f.vor,einst:Object.assign({},da.einst,{kick:'aros'},f.einst),tasten:Object.assign({},da.tasten,{joy:Object.assign({},f.tasten,da.tasten&&da.tasten.joy)})});await W.setz('spiele',da.id,da);} // frueher von Hand geladen: Einstellungen nachreichen
   const z=()=>freiListe(f.name),n=sprache(),vb=da&&await juengstesBild(da);
   zeige('',z,[el('div',{class:'held'},vb?el('img',{class:'heldbild',src:vb,alt:''}):el('span',{class:'disk','aria-hidden':'true'}),
       el('div',{class:'heldinfo'},el('h1',{},f.name),el('p',{class:'meta'},t('von')+' '+f.autor+' · '+f.lizenz[n]),el('p',{},f.text[n]))),
     el('p',{class:'tippbox'},f.tasteT[n]),da||f.datei?null:absaetze(t('freiS')),
     el('div',{class:'reihe'},da?b(t('spielen'),()=>starte(da),'haupt'):f.datei?b(t('spielen'),()=>freiHolen(f),'haupt'):[b(t('holen'),()=>lade(f.url),'haupt'),b(t('oeffnen'),()=>waehle())],
-      b(t('seite'),()=>extern(f.seite,new URL(f.seite).host,()=>freiSeite(f))),b(t('zurueck'),z))]);}
+      b(t('seite'),()=>extern(f.seite,new URL(f.seite).host,()=>freiSeite(f))),b(t('zurueck'),z),b(t('startB'),()=>haupt(t('freiB'))))]);}
 const freiHolen=f=>sicher(async()=>{belegt=true;meldung(t('lese'),0);let r;try{const a=await fetch(f.datei);if(!a.ok)throw 0;r=await Import.importieren([new File([await a.arrayBuffer()],f.datei.replace(/^.*\//,''))]);}catch(e){belegt=false;return meldung(t('freiFehl'),7000);}
   belegt=false;meldung('');if(r.spiele[0])return starte(r.spiele[0]);ergebnis(r,()=>freiSeite(f));});
 const lade=u=>{const a=el('a',{href:u,download:''});document.body.append(a);a.click();a.remove();};
-const lizenz=z=>zeige('',z,[el('h1',{},t('lizenz')),el('div',{class:'reihe'},b(t('zurueck'),z,'zuerst'),b(t('introB'),()=>bruuxerIntro(()=>lizenz(z))),b(t('quelle'),()=>lade('quellcode.zip')),b(t('gpl'),()=>extern('GPL-2.txt','GPL-2.txt',()=>lizenz(z)))),absaetze(t('lizenzT'))]);
+const lizenz=z=>zeige('',z,[el('h1',{},t('lizenz')),el('div',{class:'reihe'},b(t('zurueck'),z,'zuerst'),b(t('startB'),()=>haupt(t('allg'))),b(t('introB'),()=>bruuxerIntro(()=>lizenz(z))),b(t('quelle'),()=>lade('quellcode.zip')),b(t('gpl'),()=>extern('GPL-2.txt','GPL-2.txt',()=>lizenz(z)))),absaetze(t('lizenzT'))]);
 /* Kultiges Amiga Boing-Ball & Copper-Cracktro (nur im Menue aktiv -> 0% Last im Spiel) */
 function bruuxerIntro(z){tonAn();const cv=el('canvas'),kn=b(t('zurueck'),z,'introknopf zuerst');
   zeige('',z,[el('div',{class:'introwrap'},cv,kn)]);
@@ -156,7 +157,7 @@ datei.onchange=()=>sicher(async()=>{const l=[...datei.files];if(!l.length)return
 async function kickVorgabe(l){const k=(await W.hol('werte','kicks'))||[],z=await W.hol('werte','letzteKick'),x=z==='aros'?z:k.some(y=>y.id===z)?z:k.length===1?k[0].id:'aros';
   for(const s of l){s.einst=s.einst||{};if(!s.einst.kick&&x!=='aros'){s.einst.kick=x;await W.setz('spiele',s.id,s);}}}
 function ergebnis(r,z){zeige('',z,[el('h2',{},t(r.spiele.length||r.kicks.length?'geladen':'nichts')),r.kicks.length?el('p',{},t('kickNeu')):null,
-  r.fehler.slice(0,12).map(f=>el('p',{},f[0]+': '+t('f_'+f[1],f[2]))),el('div',{class:'liste'},r.spiele.map(x=>b(x.name,()=>spielseite(x)))),el('div',{class:'reihe'},b(t('zurueck'),z))]);}
+  r.fehler.slice(0,12).map(f=>el('p',{},f[0]+': '+t('f_'+f[1],f[2]))),el('div',{class:'liste'},r.spiele.map(x=>b(x.name,()=>spielseite(x)))),el('div',{class:'reihe'},b(t('zurueck'),z),b(t('startB'),()=>haupt()))]);}
 async function spielseite(s,wo){await autoGesichert.catch(()=>{});s=await W.hol('spiele',s.id)||s;
   if(!freiVon(s)&&s.profil===undefined&&window.Profile){const pr=Profile.erkennen(s.disks,s.name);if(pr)Profile.anwenden(s,pr,true);else s.profil='';await W.setz('spiele',s.id,s);}
   const st=await staende(s),au=await W.hol('staende',s.id+':auto'),alleSt=[au,...st].filter(Boolean),letzt=alleSt.filter(x=>x.kern===KERN).sort((a,c)=>c.zeit-a.zeit)[0],vb=(letzt||alleSt.sort((a,c)=>c.zeit-a.zeit)[0]||{}).bild;
@@ -173,7 +174,7 @@ async function spielseite(s,wo){await autoGesichert.catch(()=>{});s=await W.hol(
     tippVon(s),
     el('div',{class:'reihe'},letzt?b(t('weiterH'),()=>starte(s,letzt),'haupt'):null,b(t('spielen'),()=>starte(s),letzt?'':'haupt'),au||st.some(Boolean)?b(t('weiterSp'),()=>standwahl(s,false,()=>spielseite(s,t('weiterSp')))):null,
       b(t('tastenB'),()=>belegung(s,()=>spielseite(s,t('tastenB')))),b(t('einstB'),()=>optionen(s,()=>spielseite(s,t('einstB'))))),
-    el('div',{class:'reihe'},b(t('dazu'),()=>waehle(r=>dazu(s,r))),b(t('entf'),()=>frage(t('entfF',s.name),()=>entferne(s),()=>spielseite(s)),'rot')),navFuss()],wo);}
+    el('div',{class:'reihe'},b(t('startB'),()=>haupt(s.id)),b(t('dazu'),()=>waehle(r=>dazu(s,r))),b(t('entf'),()=>frage(t('entfF',s.name),()=>entferne(s),()=>spielseite(s)),'rot')),navFuss()],wo);}
 async function dazu(s,r){for(const x of r.spiele){if(x.id===s.id)continue;s=await W.hol('spiele',s.id);let n=Math.max(...s.disks.map(d=>d.nr),0);for(const d of x.disks)s.disks.push(Object.assign(d,{nr:d.nr&&!s.disks.some(y=>y.nr===d.nr)?d.nr:++n}));
     s.disks.sort((a,c)=>a.nr-c.nr);await W.setz('spiele',s.id,s);if(x.disks.length&&!(await staende(x)).some(Boolean)&&!(await W.hol('staende',x.id+':auto'))&&Date.now()-x.zeit<60000)await W.weg('spiele',x.id);}
   if(r.fehler.length)ergebnis({spiele:[],kicks:[],fehler:r.fehler},()=>spielseite(s));else spielseite(s);}
@@ -186,7 +187,7 @@ async function allgemein(wo){const k=(await W.hol('werte','kicks'))||[],z=()=>ha
       zeile(t('e_floppy'),t(FLOPPY?'an':'aus'),()=>{FLOPPY=!FLOPPY;W.setz('werte','floppy',FLOPPY);allgemein(t('e_floppy'));}),
       zeile(t('kicks'),'',()=>waehle(r=>r.kicks.length?(meldung(t('kickNeu'),6000),allgemein()):ergebnis(r,()=>allgemein()))),
       k.map(x=>zeile('Kickstart: '+x.name,t('entf'),()=>frage(t('kickW',x.name),async()=>{await W.weg('dateien',x.id);await W.setz('werte','kicks',k.filter(y=>y.id!==x.id));allgemein();},()=>allgemein())))),
-    el('p',{},t('kicksK')),el('div',{class:'reihe'},b(t('lizenz'),()=>lizenz(()=>allgemein(t('lizenz')))),b(t('zurueck'),z)),navFuss()],wo);}
+    el('p',{},t('kicksK')),el('div',{class:'reihe'},b(t('lizenz'),()=>lizenz(()=>allgemein(t('lizenz')))),b(t('startB'),z)),navFuss()],wo);}
 const VORG={modus:'joy',kick:'aros',aga:false,cpu:'000',speicher:'512',bild:'normal',crt:'aus',halten:false,tipp:'normal',dauer:false,df1:true,spieler2:false};
 const freiVon=s=>FREI.find(f=>(s.disks||[]).some(d=>d.summe===f.summe));
 const profilVon=s=>!freiVon(s)&&window.Profile?Profile.von(s):null;
@@ -211,7 +212,7 @@ async function optionen(s,z,wo){const k=(await W.hol('werte','kicks'))||[],e=ein
     rund('cpu','e_cpu',['000','020'],x=>t('cpu_'+x)),
     rund('speicher','e_sp',e.kick==='aros'?['1m','2m','6m']:['512','1m','2m','6m'],x=>t('e_'+x)),floppies.length>1?rund('df1','e_df1',[true,false],anaus):null),
     imSpiel?el('p',{},t('e_aga')+', '+t('e_kick')+', '+t('e_cpu')+', '+t('e_sp')+': '+t('e_neustart')):null,
-    el('div',{class:'reihe'},b(t('zurueck'),z),(fr||pr||diskIstAga(s))?b(t('reset'),async()=>{s=await W.hol('spiele',s.id);const da=!fr&&diskIstAga(s);s.einst=Object.assign({kick:(s.einst&&s.einst.kick)||'aros'},da?{aga:true,cpu:'020',speicher:'6m'}:null,(fr&&fr.einst)||(pr&&pr.einst)||{});if(da)Object.assign(s.einst,{aga:true,cpu:'020',speicher:'6m'});await W.setz('spiele',s.id,s);if(S&&S.id===s.id){S=s;einst=einstVon(s);karteNeu();einpassen();if(A)A.setCrt(einst.crt);Tasten.setSp2(!!einst.spieler2&&einst.modus!=='maus');}optionen(s,z);}):null),imSpiel?null:navFuss()],wo);}
+    el('div',{class:'reihe'},b(t('zurueck'),z),startKnopf(()=>optionen(s,z,t('startB')),s.id),(fr||pr||diskIstAga(s))?b(t('reset'),async()=>{s=await W.hol('spiele',s.id);const da=!fr&&diskIstAga(s);s.einst=Object.assign({kick:(s.einst&&s.einst.kick)||'aros'},da?{aga:true,cpu:'020',speicher:'6m'}:null,(fr&&fr.einst)||(pr&&pr.einst)||{});if(da)Object.assign(s.einst,{aga:true,cpu:'020',speicher:'6m'});await W.setz('spiele',s.id,s);if(S&&S.id===s.id){S=s;einst=einstVon(s);karteNeu();einpassen();if(A)A.setCrt(einst.crt);Tasten.setSp2(!!einst.spieler2&&einst.modus!=='maus');}optionen(s,z);}):null),imSpiel?null:navFuss()],wo);}
 /* ---------- Tasten ---------- */
 const KB=[['Esc:45','F1:50','F2:51','F3:52','F4:53','F5:54','F6:55','F7:56','F8:57','F9:58','F10:59','Del:46'],['1:01','2:02','3:03','4:04','5:05','6:06','7:07','8:08','9:09','0:0a','-:0b','⌫:41'],
  ['Q:10','W:11','E:12','R:13','T:14','Y:15','U:16','I:17','O:18','P:19','Tab:42','Return:44'],['A:20','S:21','D:22','F:23','G:24','H:25','J:26','K:27','L:28',';:29','Help:5f','Enter:43'],
@@ -226,7 +227,7 @@ const karteNeu=()=>{ST.alleLos();ST.karte=karteVon(S,einst.modus);ST.fest=0;ST.d
 async function belegung(s,z,wo){s=await W.hol('spiele',s.id);const m=einstVon(s).modus,k=karteVon(s,m);const ord=['up','down','left','right','ok','play','ff','rw','1','2','3','4','5','6','7','8','9','0'],alle=[...ord,...Object.keys(k).filter(x=>!ord.includes(x)&&x[0]!=='g'),...Object.keys(k).filter(x=>x[0]==='g')];
   const setz=async(p,l,a)=>{s=await W.hol('spiele',s.id);s.tasten=s.tasten||{};const q=s.tasten[m]=s.tasten[m]||{},alt=Object.assign({},k[p]);if(l)alt.l=a;else alt.k=a;if(!alt.l)delete alt.l;q[p]=alt;await W.setz('spiele',s.id,s);if(S&&S.id===s.id){S=s;karteNeu();}belegung(s,z,p+(l?'|l':'|k'));};
   const kn=(p,l)=>{const e=zeile(t(l?'lang':'kurz'),akt(l?(k[p]||{}).l:(k[p]||{}).k),()=>aktion(platzname(p)+' · '+t(l?'lang':'kurz'),()=>belegung(s,z,p+(l?'|l':'|k')),a=>setz(p,l,a)));e.dataset.p=p+(l?'|l':'|k');if(p===ord[0]&&!l)e.className='zuerst';e.style.flex='1';return e;};
-  zeige(imSpiel?'ueber':'',z,[el('h2',{},t('belegtFuer')+s.name+' · '+t(m)),el('p',{},t('ta_p')+' '+t('hinweisLang')),
+  zeige(imSpiel?'ueber':'',z,[el('div',{class:'leiste'},el('h2',{style:'margin:0'},t('belegtFuer')+s.name+' · '+t(m)),startKnopf(()=>belegung(s,z),s.id)),el('p',{},t('ta_p')+' '+t('hinweisLang')),
     el('div',{class:'reihe'},b(t('lern'),()=>{meldung(t('lernP'),0);lernen=p=>{meldung('');if(!p)return belegung(s,z);if(k[p])return belegung(s,z,p+'|k');k[p]={};aktion(platzname(p)+' · '+t('kurz'),()=>belegung(s,z),a=>setz(p,0,a));};}),
       b(t('alsStd'),async()=>{STDK[m]=Object.assign({},STDK[m],s.tasten&&s.tasten[m]);await W.setz('werte','stdk',STDK);meldung(t('stdOk'));}),
       b(t('reset'),async()=>{s=await W.hol('spiele',s.id);const v=freiVon(s)||profilVon(s),vm=(v&&v.einst&&v.einst.modus)||'joy';if(s.tasten)delete s.tasten[m];if(m===vm&&v&&v.tasten)s.tasten=Object.assign({},s.tasten,{[m]:Object.assign({},v.tasten)});await W.setz('spiele',s.id,s);if(S&&S.id===s.id){S=s;karteNeu();}belegung(s,z);}),
@@ -235,7 +236,7 @@ async function belegung(s,z,wo){s=await W.hol('spiele',s.id);const m=einstVon(s)
   if(wo){const e=[...ui.querySelectorAll('button')].find(x=>x.dataset.p===wo);if(e)fokus(e);}}
 const tastatur=(f,zu)=>el('div',{class:'tast'},KB.map((r,n)=>el('div',{style:'display:flex'},r.map(x=>{const i=x.lastIndexOf(':'),e=b(x.slice(0,i),()=>f('t:'+x.slice(i+1)));e.style.flex=x.startsWith('Space')?'4':'1';return e;}),zu&&n===KB.length-1?(e=>{e.style.flex='3';return e;})(b(t('kbZu'),zu,'rot')):null)));
 function aktion(titel,z,f){const g=(n,l)=>[el('p',{style:'margin:10px 0 0'},t(n)),el('div',{class:'reihe'},l.map(a=>b(akt(a),()=>f(a))))];
-  zeige(imSpiel?'ueber':'',z,[el('h2',{},titel+' – '+t('waehle')),g('g_joy',['f1','f2','f12','dauer','j:u','j:d','j:l','j:r','j:ul','j:ur','j:dl','j:dr']),g('g_son',['','m1','s:menu','s:pause','s:vor','s:maus','s:kb']),el('p',{style:'margin:10px 0 0'},t('g_kb')),tastatur(f),b(t('zurueck'),z)]);}
+  zeige(imSpiel?'ueber':'',z,[el('h2',{},titel+' – '+t('waehle')),g('g_joy',['f1','f2','f12','dauer','j:u','j:d','j:l','j:r','j:ul','j:ur','j:dl','j:dr']),g('g_son',['','m1','s:menu','s:pause','s:vor','s:maus','s:kb']),el('p',{style:'margin:10px 0 0'},t('g_kb')),tastatur(f),el('div',{class:'reihe'},b(t('zurueck'),z),startKnopf(()=>aktion(titel,z,f),S&&S.id))]);}
 /* ---------- Spiel ---------- */
 const diskDaten=async d=>offen.get(d.id)||(await W.hol('dateien',d.id+':neu'))||(await W.hol('dateien',d.id));
 async function starte(s,stand){await sicher(async()=>{belegt=true;meldung(t('startet'),0);tonAn();await Promise.all([gesichert.catch(()=>{}),autoGesichert.catch(()=>{})]);
@@ -273,20 +274,20 @@ function menu(wo){bootAus();A.halt();ST.alleLos();ST.dauer=false;Tasten.setSp2(f
   zeige('ueber',z,[el('h2',{},S.name+' · '+t('menu')),tippVon(S),el('div',{class:'reihe'},b(t('m_weiter'),z,'haupt'),b(t('m_vor'),()=>{weiter();spulen();}),b(t('m_taste'),()=>senden()),einst.modus==='maus'?null:b(t('m_klick'),()=>{weiter();ST.klick=10;})),
     el('div',{class:'reihe'},b(t('m_sp'),()=>standwahl(S,true,()=>menu(t('m_sp')))),b(t('m_la'),()=>standwahl(S,false,()=>menu(t('m_la')))),floppies.length>1?b(t('m_disk'),()=>wechsel()):null),
     el('div',{class:'reihe'},b(t('m_modus')+': '+t(einst.modus),()=>{sonder('s:maus');menu(t('m_modus'));}),b(t('tastenB'),()=>belegung(S,()=>menu(t('tastenB')))),b(t('einstB'),()=>optionen(S,()=>menu(t('einstB'))))),
-    el('div',{class:'reihe'},b(t('m_neu'),()=>frage(t('neuF'),()=>starte(S),()=>menu(t('m_neu')))),b(t('m_ende'),()=>frage(t('endeF'),beenden,()=>menu(t('m_ende'))),'rot'))],wo);}
-async function beenden(){autoSpeichern();try{await sichern();}catch(e){return frage(t('diskVerlust'),()=>{offen.clear();gesichert=Promise.resolve();schluss();},()=>menu(t('m_ende')));}schluss();}
+    el('div',{class:'reihe'},b(t('m_neu'),()=>frage(t('neuF'),()=>starte(S),()=>menu(t('m_neu')))),b(t('m_ende'),()=>frage(t('endeF'),()=>beenden(false),()=>menu(t('m_ende'))),'rot'),b(t('startB'),()=>frage(t('endeF'),()=>beenden(true),()=>menu(t('startB')))))],wo);}
+async function beenden(zuStart){autoSpeichern();try{await sichern();}catch(e){return frage(t('diskVerlust'),()=>{offen.clear();gesichert=Promise.resolve();schluss(zuStart);},()=>menu(zuStart?t('startB'):t('m_ende')));}schluss(zuStart);}
 function weg(){bootAus();A=null;ST=null;imSpiel=false;Tasten.setSp2(false);bild.style.display='none';lampe.style.display='none';meldung('');}
-function schluss(){const s=S;A.ende();weg();S=null;spielseite(s);}
+function schluss(zuStart){const s=S;A.ende();weg();S=null;zuStart?haupt(s&&s.id):spielseite(s);}
 /* Tastatur ueber dem laufenden Spiel */
 function senden(){ST.alleLos();const z=()=>weiter();zeige('ueber unten',z,[tastatur(a=>ST.tippen(a),z)],'Space');einpassen();A.los();}
-function wechsel(){const z=()=>menu(t('m_disk')),floppies=S.disks.filter(d=>!d.hdf);zeige('ueber',z,[el('h2',{},t('m_disk')),el('p',{},t('diskTipp')),[0,1].map(lw=>[el('p',{style:'margin:8px 0 0'},t('lw')+' DF'+lw+':'),el('div',{class:'reihe'},floppies.map((d,i)=>b((A.df[lw]===d.id?'● ':'')+(i+1)+' · '+d.name.slice(0,46),()=>sicher(async()=>{await sichern().catch(()=>{});A.diskette(lw,await diskDaten(d),d.id);meldung(t('diskIn')+d.name);weiter();}))))])]);}
+function wechsel(){const z=()=>menu(t('m_disk')),floppies=S.disks.filter(d=>!d.hdf);zeige('ueber',z,[el('h2',{},t('m_disk')),el('p',{},t('diskTipp')),[0,1].map(lw=>[el('p',{style:'margin:8px 0 0'},t('lw')+' DF'+lw+':'),el('div',{class:'reihe'},floppies.map((d,i)=>b((A.df[lw]===d.id?'● ':'')+(i+1)+' · '+d.name.slice(0,46),()=>sicher(async()=>{await sichern().catch(()=>{});A.diskette(lw,await diskDaten(d),d.id);meldung(t('diskIn')+d.name);weiter();}))))]),el('div',{class:'reihe',style:'margin-top:8px'},b(t('zurueck'),z),startKnopf(()=>wechsel(),S&&S.id))]);}
 const staende=async s=>[await W.hol('staende',s.id+':0'),await W.hol('staende',s.id+':1'),await W.hol('staende',s.id+':2')];
 const zeitText=z=>new Date(z).toLocaleString(sprache()?'en-GB':'de-CH',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 async function standwahl(s,sp,z){await autoGesichert.catch(()=>{});const st=await staende(s),au=!sp&&await W.hol('staende',s.id+':auto'),l=au?[au,...st]:st,namen=au?[t('auto'),'1','2','3']:['1','2','3'];
   zeige(imSpiel?'ueber':'',z,[el('h2',{},t(sp?'m_sp':'m_la')),!sp&&!l.some(Boolean)?el('p',{},t('keinStand')):null,el('div',{class:'reihe stand'},l.map((x,i)=>{const nr=namen[i],e=b('',()=>sicher(async()=>{
       if(sp)return x?frage(t('ueberF',nr+' · '+zeitText(x.zeit)),()=>speichere(s,i),()=>standwahl(s,true,z)):speichere(s,i);
       if(!x)return meldung(t('frei'));if(x.kern!==KERN)return meldung(t('alterStand'),6000);starte(s,x);}));
-      if(x)e.append(el('img',{src:x.bild,alt:''}));e.append(nr+' · '+(x?zeitText(x.zeit):t('frei')));return e;})),b(t('zurueck'),z)]);
+      if(x)e.append(el('img',{src:x.bild,alt:''}));e.append(nr+' · '+(x?zeitText(x.zeit):t('frei')));return e;})),b(t('zurueck'),z),startKnopf(()=>standwahl(s,sp,z),s.id)]);
   /* Speichern: erster freier Platz, sonst der aelteste. Laden: der juengste, der noch passt */
   const alt=f=>l.map((x,i)=>[x,i]).filter(([x])=>x&&f(x)).sort((x,y)=>y[0].zeit-x[0].zeit).map(x=>x[1]),da=alt(()=>true),frei=l.findIndex(x=>!x),i=sp?(frei>=0?frei:da[da.length-1]):[...alt(x=>x.kern===KERN),...da][0];
   if(i>0)fokus(ui.querySelectorAll('.stand button')[i]);}
