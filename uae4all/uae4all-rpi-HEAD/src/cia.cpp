@@ -1,4 +1,4 @@
-/* Modified by Bruuxer for Buustar, December 2026: tracing hooks for tests. GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: tracing hooks for tests, AROS CIA one-shot timer compatibility. GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
@@ -28,6 +28,8 @@
 #include "keybuf.h"
 #include "gui.h"
 #include "savestate.h"
+#include "m68k/m68k_intrf.h"
+extern uae_u8 *extendedkickmemory;
 
 
 #define DIV10 (5*CYCLE_UNIT) /* Yes, a bad identifier. */
@@ -493,9 +495,9 @@ static void WriteCIAA (uae_u16 addr,uae_u8 val)
 	ciaala = (ciaala & 0xff) | (val << 8);
 	if ((ciaacra & 1) == 0)
 	    ciaata = ciaala;
-	if (ciaacra & 8) {
+	if ((ciaacra & 8) || (extendedkickmemory && !(ciaacra & 1) && _68k_getpc() >= 0x10000 && _68k_getpc() < 0xE00000)) {
 	    ciaata = ciaala;
-	    ciaacra |= 1;
+	    ciaacra |= (ciaacra & 8) ? 1 : 9;
 	}
 	CIA_calctimers ();
 	break;
@@ -590,9 +592,9 @@ static void WriteCIAB (uae_u16 addr,uae_u8 val)
 	ciabla = (ciabla & 0xff) | (val << 8);
 	if ((ciabcra & 1) == 0)
 	    ciabta = ciabla;
-	if (ciabcra & 8) {
+	if ((ciabcra & 8) || (extendedkickmemory && !(ciabcra & 1) && _68k_getpc() >= 0x10000 && _68k_getpc() < 0xE00000)) {
 	    ciabta = ciabla;
-	    ciabcra |= 1;
+	    ciabcra |= (ciabcra & 8) ? 1 : 9;
 	}
 	CIA_calctimers ();
 	break;

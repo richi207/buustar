@@ -29,13 +29,14 @@ const ringLeer=(p,n)=>ringTeil(p,Math.min(n,ring.L),(i,m)=>{ring.l.fill(0,i,i+m)
 class Amiga{
   constructor(){this.laeuft=false;this.schnell=false;this.raf=0;this.df=[null,null];this.hdfId=null;this.crtVal=0;this.neu=()=>{};this.vor=0;this.fertig=()=>{};this.probe=new Float32Array(4096);this.rest=0;this.letzt=0;this.pos=0;this.wartet=[];this.versatz=[];this.ut=-1;this.un=0;this.front=0;this.nr=0;this.stat={b:0,last:0,leer:0,t:0};}
   /* Alles lesen und auspacken, bevor eine laufende Partie endet. kick: Uint8Array oder null (AROS). stand: gepacktes Abbild oder null */
-  static async vorbereiten({kick,speicher,hdf,stand}){if(!stand&&kick)return {kick,speicher,hdf};let roh,arosRom;
-    if(stand){try{roh=await Zip.entgz(stand);}catch(e){}if(!roh||!Abbild.passt(roh))throw Error(t('standKaputt'));return {roh,hdf};}
-    if(hdf||speicher==='2m'){arosRom=await Zip.entgz(await hol('kern/aros.romz?v='+KERN));return {arosRom,speicher:speicher==='512'?'1m':(speicher||'2m'),hdf};}
-    roh=await Zip.entgz(await hol('kern/aros.abb?v='+KERN));return {roh};}
-  async bereit({kick,arosRom,speicher,hdf,roh}){const M=this.M=await Buustar({locateFile:f=>'kern/'+f+'?v='+KERN,print(){},printErr(){}});
+  static async vorbereiten({kick,speicher,cpu,hdf,stand}){if(!stand&&kick)return {kick,speicher,cpu,hdf};let roh,arosRom;
+    if(stand){try{roh=await Zip.entgz(stand);}catch(e){}if(!roh||!Abbild.passt(roh))throw Error(t('standKaputt'));return {roh,cpu,hdf};}
+    if(hdf||speicher==='2m'||cpu==='020'){arosRom=await Zip.entgz(await hol('kern/aros.romz?v='+KERN));return {arosRom,speicher:speicher==='512'?'1m':(speicher||'2m'),cpu,hdf};}
+    roh=await Zip.entgz(await hol('kern/aros.abb?v='+KERN));return {roh,cpu};}
+  async bereit({kick,arosRom,speicher,cpu,hdf,roh}){const M=this.M=await Buustar({locateFile:f=>'kern/'+f+'?v='+KERN,print(){},printErr(){}});
+    if(M._bu_cpu)M._bu_cpu(cpu==='020'?2:0);
     if(hdf){M.FS.writeFile('/dh0.hdf',hdf.daten);this.hdfId=hdf.id;if(!roh)M.FS.writeFile('/df0.adf',new Uint8Array(901120));const p=M.stringToNewUTF8('/dh0.hdf');M._bu_hdf(p);M._free(p);}
-    if(roh){Abbild.auspacken(roh,M.HEAPU8);}
+    if(roh){Abbild.auspacken(roh,M.HEAPU8);if(M._bu_cpu)M._bu_cpu(cpu==='020'?2:0);}
     else if(arosRom){M.FS.writeFile('/kick.rom',arosRom.subarray(0,524288));M.FS.writeFile('/ext.rom',arosRom.subarray(524288));
       const c2=speicher==='2m';M._bu_chip(c2?2048:1024);M._bu_speicher(1024);M._bu_start(0,0);}
     else{M.FS.writeFile('/kick.rom',kick);const c2=speicher==='2m',g=speicher==='1m';M._bu_chip(c2?2048:g?1024:512);M._bu_speicher(c2||g?1024:512);M._bu_start(0,0);}

@@ -1,4 +1,4 @@
-/* Modified by Bruuxer for Buustar, December 2026: leave the CPU loop once per frame, crash guard, AROS compatibility shims (LVO base, WaitBOVP, native BltBitMap, InitResident guard). GNU GPL 2. */
+/* Modified by Bruuxer for Buustar, December 2026: leave the CPU loop once per frame, crash guard, selectable 68EC020 mode, AROS compatibility shims (LVO base, WaitBOVP, native BltBitMap, InitResident, OOP & reset guards). GNU GPL 2. */
  /*
   * UAE - The Un*x Amiga Emulator
   *
@@ -26,6 +26,8 @@
 #include "compiler.h"
 
 int m68k_speed=5;
+int bu_cpu_level=0;
+static int bu_cpufunctbl_ready=0;
 int next_positions[512];
 int *next_vpos=&next_positions[0];
 
@@ -227,7 +229,7 @@ static unsigned long REGPARAM2 op_illg_1 (uae_u32 opcode)
       RawStatus bitmatrix at +0x106 / +0x136 lives in owned, zeroed memory.
    3. Redirect unimplemented graphics.library/WaitBOVP (-480) to WaitTOF (-270). */
 extern uae_u8 *extendedkickmemory;
-static cpuop_func *bu_orig_jsr_an[8], *bu_orig_jmp_an[8], *bu_orig_jsr_a6, *bu_orig_jmp_a6;
+static cpuop_func *bu_orig_jsr_an[8], *bu_orig_jmp_an[8], *bu_orig_jsr_ind[8], *bu_orig_jsr_a6, *bu_orig_jmp_a6;
 static inline int bu_is_ram(uaecptr a) { return (a >= 0x400 && a < 0x200000) || (a >= 0xC00000 && a < 0xD00000); }
 static inline int bu_is_aros_rom(uaecptr a) { return (a >= 0xE00000 && a < 0xE80000) || (a >= 0xF80000 && a < 0x1000000); }
 static inline int bu_is_libnode(uaecptr a, uaecptr exec)
@@ -252,6 +254,21 @@ static void bu_fix_lvo_base(uae_u32 opcode)
 }
 static unsigned long REGPARAM2 bu_op_jsr_an(uae_u32 opcode) { bu_fix_lvo_base(opcode); return (*bu_orig_jsr_an[opcode & 7])(opcode); }
 static unsigned long REGPARAM2 bu_op_jmp_an(uae_u32 opcode) { bu_fix_lvo_base(opcode); return (*bu_orig_jmp_an[opcode & 7])(opcode); }
+static unsigned long REGPARAM2 bu_op_jsr_ind(uae_u32 opcode)
+{
+    if (extendedkickmemory && bu_is_aros_rom(m68k_getpc())) {
+	uaecptr tgt = _68k_areg(opcode & 7);
+	/* Backbone / non-OOP structs passed to AROS OOP dispatcher (e.g. 0xFA0C84 JSR (A0)):
+	   if target is not valid even RAM or AROS ROM, skip call instead of default_xlate reset! */
+	if ((tgt & 1) || (!bu_is_aros_rom(tgt) && !bu_is_ram(tgt))) {
+	    _68k_dreg(0) = 0;
+	    m68k_setpc(m68k_getpc() + 2);
+	    fill_prefetch_0();
+	    return 16;
+	}
+    }
+    return (*bu_orig_jsr_ind[opcode & 7])(opcode);
+}
 static inline int bu_is_gfxlib(uaecptr base)
 {
     if (!bu_is_ram(base) || (base & 1) || get_byte(base + 8) != 9) return 0;
@@ -376,6 +393,13 @@ static unsigned long REGPARAM2 bu_op_jsr_a6(uae_u32 opcode)
 	    uaecptr ex = get_long(4);
 	    if (_68k_areg(6) != ex && bu_is_ram(ex)) _68k_areg(6) = ex;
 	}
+	uaecptr tgt = _68k_areg(6) + (uae_s32)(uae_s16)get_word(pc + 2);
+	if ((tgt & 1) || (!bu_is_ram(tgt) && !bu_is_aros_rom(tgt))) {
+	    _68k_dreg(0) = 0;
+	    m68k_setpc(pc + 4);
+	    fill_prefetch_0();
+	    return 16;
+	}
     }
     if (bu_fast_bltbitmap()) {
 	m68k_setpc(m68k_getpc() + 4);
@@ -391,6 +415,23 @@ static unsigned long REGPARAM2 bu_op_jsr_a6(uae_u32 opcode)
 }
 static unsigned long REGPARAM2 bu_op_jmp_a6(uae_u32 opcode)
 {
+    if (extendedkickmemory) {
+	uaecptr pc = m68k_getpc();
+	uaecptr tgt = _68k_areg(6) + (uae_s32)(uae_s16)get_word(pc + 2);
+	if ((tgt & 1) || (!bu_is_ram(tgt) && !bu_is_aros_rom(tgt))) {
+	    uaecptr sp = _68k_areg(7);
+	    if (bu_is_ram(sp) && !(sp & 1)) {
+		uaecptr ret = get_long(sp);
+		if (!(ret & 1) && (bu_is_ram(ret) || bu_is_aros_rom(ret))) {
+		    _68k_areg(7) = sp + 4;
+		    _68k_dreg(0) = 0;
+		    m68k_setpc(ret);
+		    fill_prefetch_0();
+		    return 16;
+		}
+	    }
+	}
+    }
     if (bu_fast_bltbitmap()) {
 	uaecptr ret = get_long(_68k_areg(7));
 	_68k_areg(7) += 4;
@@ -406,12 +447,12 @@ static unsigned long REGPARAM2 bu_op_jmp_a6(uae_u32 opcode)
     return (*bu_orig_jmp_a6)(opcode);
 }
 
-static void build_cpufunctbl (void)
+void bu_build_cpufunctbl(void)
 {
 //printf("BUILD_CPU!!!!");
     int i;
     unsigned long opcode;
-    struct cputbl *tbl = op_smalltbl_4_ff;
+    struct cputbl *tbl = bu_cpu_level >= 2 ? op_smalltbl_2_ff : op_smalltbl_4_ff;
 
     for (opcode = 0; opcode < 65536; opcode++)
 	cpufunctbl[opcode] = op_illg_1;
@@ -422,7 +463,7 @@ static void build_cpufunctbl (void)
     for (opcode = 0; opcode < 65536; opcode++) {
 	cpuop_func *f;
 
-	if (table68k[opcode].mnemo == i_ILLG || table68k[opcode].clev > 0)
+	if (table68k[opcode].mnemo == i_ILLG || table68k[opcode].clev > bu_cpu_level)
 	    continue;
 
 	if (table68k[opcode].handler != -1) {
@@ -436,6 +477,10 @@ static void build_cpufunctbl (void)
 	if (tbl[i].specific)
 	    cpufunctbl[tbl[i].opcode] = tbl[i].handler;
     }
+    for (i = 0; i < 8; i++) {
+	bu_orig_jsr_ind[i] = cpufunctbl[0x4E90 + i];
+	cpufunctbl[0x4E90 + i] = bu_op_jsr_ind;
+    }
     for (i = 0; i < 6; i++) {
 	bu_orig_jsr_an[i] = cpufunctbl[0x4EA8 + i];
 	bu_orig_jmp_an[i] = cpufunctbl[0x4EE8 + i];
@@ -446,7 +491,10 @@ static void build_cpufunctbl (void)
     cpufunctbl[0x4EAE] = bu_op_jsr_a6;
     bu_orig_jmp_a6 = cpufunctbl[0x4EEE];
     cpufunctbl[0x4EEE] = bu_op_jmp_a6;
+    bu_cpufunctbl_ready = 1;
 }
+static void build_cpufunctbl (void) { bu_build_cpufunctbl(); }
+void bu_set_cpu_level(int lvl) { bu_cpu_level = (lvl >= 2) ? 2 : 0; if (bu_cpufunctbl_ready) bu_build_cpufunctbl(); }
 
 static void update_68k_cycles (void)
 {
@@ -792,6 +840,13 @@ void Exception(int nr, uaecptr oldpc)
 	uae_regs.usp = _68k_areg(7);
 	    _68k_areg(7) = uae_regs.isp;
 	uae_regs.s = 1;
+    }
+    if (bu_cpu_level >= 2) {
+	_68k_areg(7) -= 2;
+	put_word (_68k_areg(7), (nr * 4) & 0x0FFF);
+	_68k_areg(7) -= 4;
+	put_long (_68k_areg(7), currpc);
+	goto kludge_me_do;
     }
 // /*
 	if (nr == 2 || nr == 3) {

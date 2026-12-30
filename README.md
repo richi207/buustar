@@ -1,16 +1,20 @@
 # Buustar
 
-Amiga games in the browser, made for TV remotes. By Bruuxer.
+Amiga games in the browser, made for TV remotes.
+© 2026 Daniel Richner (Bruuxer – https://bruuxer.com)
 Page: https://bruuxer.com/games/buustar/
 
 Buustar contains no commercial games and no Commodore Kickstart. Users load their own files; everything stays on their device.
 
-## Licence
+## Licence & Attribution
 
 GNU General Public License, version 2 (see `LICENSE`), without any warranty.
 
+You are welcome to freely use, modify, and redistribute this code under the terms of the GNU GPL v2 — please keep the copyright notice and attribution to **Bruuxer / Daniel Richner** intact.
+
+- **Web interface & Buustar wrapper:** © 2026 Daniel Richner (Bruuxer – https://bruuxer.com), GNU GPL v2.
 - **Emulator:** UAE, © Bernd Schmidt and others; uae4all, © Chui, Chips and others
-  (https://github.com/Chips-fr/uae4all-rpi). Changed by Bruuxer in December 2026 (including WebAssembly wrapper, AROS BltBitMap & InitResident compatibility fixes, 2 MB ECS Chip RAM, Gayle IDE HDF hardfile support, and optional 2-player joystick port). Every changed file says so in its first line.
+  (https://github.com/Chips-fr/uae4all-rpi). Modified by Bruuxer / Daniel Richner in December 2026 (including WebAssembly wrapper, selectable 68000 / 68EC020 CPU mode, AROS BltBitMap, InitResident, Backbone OOP, LVO reset & CIA timer compatibility fixes, 2 MB ECS Chip RAM, Gayle IDE HDF hardfile support, and optional 2-player joystick port). Every changed file says so in its first line.
 - **Operating system:** AROS, © The AROS Development Team, AROS Public License (`web/AROS-LICENSE.txt`).
   `uae4all/aros/kick.rom` and `ext.rom` are unmodified AROS builds (version 51.5, 4 January 2023).
   AROS source code: https://github.com/aros-development-team/AROS

@@ -114,7 +114,7 @@ async function spielseite(s,wo){await autoGesichert.catch(()=>{});s=await W.hol(
     hd?el('span',{class:'chip hd'},t('hdfChip')):null,
     el('span',{class:'chip'},t('m_modus')+': '+t(e.modus)),e.halten?el('span',{class:'chip'},t('h_'+e.halten)):null,
     e.dauer?el('span',{class:'chip'},t('a_dauer').split(' ')[0]):null,e.spieler2?el('span',{class:'chip ok'},'2P'):null,
-    el('span',{class:'chip'},(e.kick==='aros'?'AROS':'Kickstart')+' · '+(e.speicher==='2m'?'3 MB':e.speicher==='1m'?'2 MB':'1 MB'))];
+    el('span',{class:'chip'},(e.kick==='aros'?'AROS':'Kickstart')+(e.cpu==='020'?' · 68020':'')+' · '+(e.speicher==='2m'?'3 MB':e.speicher==='1m'?'2 MB':'1 MB'))];
   zeige('',()=>haupt(s.id),[
     el('div',{class:'held'},vb?el('img',{class:'heldbild',src:vb,alt:''}):el('span',{class:hd?'disk hd':'disk','aria-hidden':'true'}),
       el('div',{class:'heldinfo'},el('h1',{},s.name),el('p',{class:'meta'},(fr?t('von')+' '+fr.autor+' · ':'')+s.disks.map(d=>d.name).join(' · ')),el('div',{class:'chips'},chips))),
@@ -134,7 +134,7 @@ async function allgemein(wo){const k=(await W.hol('werte','kicks'))||[],z=()=>ha
       zeile(t('kicks'),'',()=>waehle(r=>r.kicks.length?(meldung(t('kickNeu'),6000),allgemein()):ergebnis(r,()=>allgemein()))),
       k.map(x=>zeile('Kickstart: '+x.name,t('entf'),()=>frage(t('kickW',x.name),async()=>{await W.weg('dateien',x.id);await W.setz('werte','kicks',k.filter(y=>y.id!==x.id));allgemein();},()=>allgemein())))),
     el('p',{},t('kicksK')),el('div',{class:'reihe'},b(t('lizenz'),()=>lizenz(()=>allgemein(t('lizenz')))),b(t('zurueck'),z)),navFuss()],wo);}
-const VORG={modus:'joy',kick:'aros',speicher:'512',bild:'normal',crt:'aus',halten:false,tipp:'normal',dauer:false,df1:true,spieler2:false};
+const VORG={modus:'joy',kick:'aros',cpu:'000',speicher:'512',bild:'normal',crt:'aus',halten:false,tipp:'normal',dauer:false,df1:true,spieler2:false};
 const freiVon=s=>FREI.find(f=>(s.disks||[]).some(d=>d.summe===f.summe));
 const profilVon=s=>!freiVon(s)&&window.Profile?Profile.von(s):null;
 const einstVon=s=>{const fr=freiVon(s),pr=profilVon(s),hd=!!(s.disks&&s.disks.some(d=>d.hdf)),e=Object.assign({},VORG,{crt:CRTDEF},fr?fr.einst:pr&&pr.einst,s.einst);
@@ -147,8 +147,9 @@ async function optionen(s,z,wo){const k=(await W.hol('werte','kicks'))||[],e=ein
     rund('modus','m_modus',['joy','maus'],x=>t(x)),rund('bild','e_bild',['normal','gross','breit'],x=>t('b_'+x)),rund('crt','e_crt',['aus','fein','stark'],x=>t('crt_'+x)),rund('halten','e_halten',[false,'lr','alle'],x=>x?t('h_'+x):t('aus')),rund('tipp','e_tipp',['normal','fein'],x=>t('t_'+x)),rund('dauer','e_dauer',[false,true],anaus),
     rund('spieler2','e_sp2',[false,true],x=>x?t('sp2_an'):t('aus')),
     rund('kick','e_kick',['aros',...k.map(x=>x.id)],x=>x==='aros'?t('e_aros'):'Kickstart: '+((k.find(y=>y.id===x)||{}).name||'?')),
+    rund('cpu','e_cpu',['000','020'],x=>t('cpu_'+x)),
     rund('speicher','e_sp',e.kick==='aros'?['1m','2m']:['512','1m','2m'],x=>t('e_'+x)),floppies.length>1?rund('df1','e_df1',[true,false],anaus):null),
-    imSpiel?el('p',{},t('e_kick')+', '+t('e_sp')+': '+t('e_neustart')):null,
+    imSpiel?el('p',{},t('e_kick')+', '+t('e_cpu')+', '+t('e_sp')+': '+t('e_neustart')):null,
     el('div',{class:'reihe'},b(t('zurueck'),z),(fr||pr)?b(t('reset'),async()=>{s=await W.hol('spiele',s.id);s.einst=Object.assign({kick:(s.einst&&s.einst.kick)||'aros'},(fr&&fr.einst)||(pr&&pr.einst)||{});await W.setz('spiele',s.id,s);if(S&&S.id===s.id){S=s;einst=einstVon(s);karteNeu();einpassen();if(A)A.setCrt(einst.crt);Tasten.setSp2(!!einst.spieler2&&einst.modus!=='maus');}optionen(s,z);}):null),imSpiel?null:navFuss()],wo);}
 /* ---------- Tasten ---------- */
 const KB=[['Esc:45','F1:50','F2:51','F3:52','F4:53','F5:54','F6:55','F7:56','F8:57','F9:58','F10:59','Del:46'],['1:01','2:02','3:03','4:04','5:05','6:06','7:07','8:08','9:09','0:0a','-:0b','⌫:41'],
@@ -183,12 +184,12 @@ async function starte(s,stand){await sicher(async()=>{belegt=true;meldung(t('sta
   const hd=N.disks.find(d=>d.hdf),floppies=N.disks.filter(d=>!d.hdf);
   let hdf=null;if(hd){const q=await diskDaten(hd);if(!q)throw Error(t('spielWeg'));hdf={id:hd.id,daten:q};}
   const l=[];if(!stand)for(const d of floppies.slice(0,e.df1?2:1)){const q=await diskDaten(d);if(!q)throw Error(t('spielWeg'));l.push([q,d.id]);}
-  const v=await Amiga.vorbereiten({kick,speicher:e.speicher,hdf,stand:stand&&stand.daten});
+  const v=await Amiga.vorbereiten({kick,speicher:e.speicher,cpu:e.cpu,hdf,stand:stand&&stand.daten});
   if(A)A.ende();A=null;ST=null;imSpiel=false;S=N;einst=e;
   try{const neu=await new Amiga().bereit(v);if(stand){neu.df=stand.df;neu.nr=100;}else l.forEach(([d,id],i)=>neu.diskette(i,d,id));A=neu;}
   catch(x){S=null;weg();await spielseite(N).catch(()=>haupt());throw x;}
   const fr=freiVon(S);if(fr&&fr.turbo)A.turbo=an=>meldung(an?t('laedt'):'',0);
-  if(!stand&&!kick&&(S.vor||hdf||e.speicher==='2m')){A.schnell=true;A.vor=S.vor?(fr?fr.vor:S.vor):(hdf?1600:950);A.fertig=()=>{meldung('');protokoll('VORGESPULT '+Math.round(performance.now()-A.stat.t)+' ms');};}
+  if(!stand&&!kick&&(S.vor||hdf||e.speicher==='2m'||e.cpu==='020')){A.schnell=true;A.vor=S.vor?(fr?fr.vor:S.vor):(hdf?1600:1000);A.fertig=()=>{meldung('');protokoll('VORGESPULT '+Math.round(performance.now()-A.stat.t)+' ms');};}
   let arosFr=0,arosOk=false,arosRes=0,arosTipp=false;
   ST=new Tasten.Steuerung(A.M,einst,karteVon(S,einst.modus),sonder);gespielt=false;A.neu=()=>{if(!A.vor){gespielt=true;
     if(einst.kick==='aros'&&!arosTipp&&(++arosFr%60)===0){const ex=A.M._bu_peek(4)>>>0;if(ex>=0x400&&ex<0x200000)arosOk=true;else if(arosOk&&ex===0){arosOk=false;if(++arosRes>=2){arosTipp=true;meldung(t('arosTipp'),9000);}}}}ST.bild();};

@@ -1,4 +1,4 @@
-/* Schlanke Huelle um uae4all fuer den Browser (ersetzt libretro-core). GPL-2. */
+/* Schlanke Huelle um uae4all fuer den Browser (ersetzt libretro-core). © 2026 Daniel Richner (Bruuxer - https://bruuxer.com). GNU GPL 2. */
 #include <emscripten.h>
 #include <string.h>
 #include <stdio.h>
@@ -352,6 +352,8 @@ EMSCRIPTEN_KEEPALIVE int bu_schau(void){return breit;}
 EMSCRIPTEN_KEEPALIVE int bu_motor(void){return gui_data.drive_motor[0]|(gui_data.drive_motor[1]<<1)|(hdf_led?4:0);}
 EMSCRIPTEN_KEEPALIVE int bu_spur(int l){return gui_data.drive_track[l];}
 EMSCRIPTEN_KEEPALIVE void bu_chip(int kb){chipkb=kb;}
+} extern void bu_set_cpu_level(int lvl); extern "C" {
+EMSCRIPTEN_KEEPALIVE void bu_cpu(int lvl){bu_set_cpu_level(lvl);}
 EMSCRIPTEN_KEEPALIVE void bu_reset(void){uae_reset();}
 static void bu_aros_taste(int c,int an){
   if(!extendedkickmemory||(unsigned)c>=128)return;
