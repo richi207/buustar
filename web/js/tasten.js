@@ -27,9 +27,9 @@ const los=()=>{tk.clear();for(const p of [...an.keys()])for(const q of [...an.ge
 addEventListener('blur',los);document.addEventListener('visibilitychange',()=>{if(document.hidden)los();});
 /* Das Steuerkreuz der BT-Fernbedienung meldet sich auch als Gamepad. Ein richtiges erkennt man an seinen anderen Knoepfen. */
 const richtig=new Set(),vomPad=p=>{const s=an.get(p);return !!s&&[...s].some(q=>q[0]==='p'&&richtig.has(parseInt(q.slice(1),10)));};
-let vorGp=[],sp2Aktiv=false,pad2={r:0,f:0};
+let vorGp=[],sp2Aktiv=false,pad2={r:0,f:0},padHoerer=()=>{};
 function gamepads(){const jetzt=new Set();const l=navigator.getGamepads?navigator.getGamepads():[];
-  const echte=[];for(const g of l){if(!g||!g.connected)continue;if(richtig.has(g.index)||g.buttons.some((b,i)=>i<12&&b.pressed)){richtig.add(g.index);echte.push(g);}}
+  const echte=[];for(const g of l){if(!g||!g.connected)continue;const neu=!richtig.has(g.index)&&g.buttons.some((b,i)=>i<12&&b.pressed);if(neu){richtig.add(g.index);padHoerer();}if(richtig.has(g.index))echte.push(g);}
   /* Optionaler 2-Spieler-Modus: bei 2 echten Gamepads steuert das 2. Spieler 2; bei 1 echtem Gamepad + TV-Fernbedienung steuert das Gamepad Spieler 2 */
   const p2Idx=sp2Aktiv&&echte.length?(echte.length>=2?echte[1].index:echte[0].index):-1;
   pad2={r:0,f:0};
@@ -59,25 +59,31 @@ STD.maus=Object.assign({},STD.joy,{ok:{k:'f1',l:'f2'}});
 const LANG_MS=380,MINDEST=9; // kurzes Antippen gilt 0,18 s: Emerald Mine schaut nur alle 9 Bilder auf den Joystick (gemessen mit tipp.cjs)
 const FEIN=2; // einst.tipp 'fein': Richtungen fast nur so lang wie gedrueckt (Schlaeger in Copperzoid)
 class Steuerung{
-  constructor(M,einst,karte,sonder){Object.assign(this,{M,einst,karte,sonder});this.akt=new Map();this.lang=new Map();this.fest=0;this.dauer=false;this.n=0;this.mv=0;this.klick=0;}
-  /* halten: false, 'lr' (nur links und rechts) oder 'alle'. frei = echtes Gamepad, dort rastet nichts ein */
+  constructor(M,einst,karte,sonder){Object.assign(this,{M,einst,karte,sonder});this.akt=new Map();this.lang=new Map();this.fest=0;this.festFrei=false;this.schwung=0;this.schwungBis=0;this.schwungMax=0;this.schwungAn=false;this.dauer=false;this.n=0;this.mv=0;this.klick=0;}
+  /* halten: false, 'lr' (nur links und rechts) oder 'alle'. schwung: Nachlauf nach laengerem Halten von ◀/▶ fuer TV-Fernbedienungen. frei = echtes Gamepad */
   start(a,frei){if(!a)return;if(a[0]==='s')return this.sonder(a);
     if(a==='m1'){this.klick=10;return;}
     if(a==='dauer'){this.dauer=!this.dauer;return this.sonder(this.dauer?'x:dauerAn':'x:dauerAus');}
-    const h=this.einst.halten;if(JOY[a]&&frei)this.fest=0;else if(JOY[a]&&h&&(h!=='lr'||a==='j:l'||a==='j:r')&&this.einst.modus!=='maus'){this.fest=this.fest===JOY[a]?0:JOY[a];this.festSeit=this.n;return;}
-    const x=this.akt.get(a);if(x){if(x.aus)x.pause=2;x.ref++;x.aus=false;return;}this.akt.set(a,{ref:1,seit:this.n,aus:false});if(a[0]==='t')this.M._bu_taste(parseInt(a.slice(2),16),1);}
-  stopp(a){if(JOY[a]&&this.einst.halten&&this.fest===JOY[a]&&this.n-this.festSeit>20)this.fest=0; // lange gehalten = normal steuern
-    const x=this.akt.get(a);if(x&&--x.ref<=0)x.aus=true;}
+    if(this.schwung&&(frei||a==='j:d'||((JOY[a]&12)&&(JOY[a]&12)!==this.schwung))){this.schwung=0;this.schwungBis=0;this.schwungAn=false;}
+    const h=this.einst.halten;if(JOY[a]&&frei)this.fest=0;else if(JOY[a]&&h&&(h!=='lr'||a==='j:l'||a==='j:r')&&this.einst.modus!=='maus'){this.fest=this.fest===JOY[a]?0:JOY[a];this.festSeit=this.n;this.festFrei=!!frei;return;}
+    const x=this.akt.get(a);if(x){if(x.aus)x.pause=2;x.ref++;x.aus=false;x.frei=!!frei;return;}this.akt.set(a,{ref:1,seit:this.n,aus:false,frei:!!frei});if(a[0]==='t')this.M._bu_taste(parseInt(a.slice(2),16),1);}
+  merkeSchwung(dir,gehalten,frei){const sw=this.einst.schwung;if(!sw||frei||this.einst.modus==='maus'||!(dir&12)||gehalten<16)return;
+    this.schwung=dir&12;this.schwungBis=this.n+(sw==='lang'?45:25);this.schwungMax=this.n+100;this.schwungAn=sw==='kurz'||sw==='lang';}
+  stopp(a){if(JOY[a]&&this.einst.halten&&this.fest===JOY[a]&&this.n-this.festSeit>20){this.merkeSchwung(JOY[a],this.n-this.festSeit,this.festFrei);this.fest=0;} // lange gehalten = normal steuern (+ optional Schwung)
+    const x=this.akt.get(a);if(x&&--x.ref<=0){x.aus=true;if(JOY[a]&12)this.merkeSchwung(JOY[a],this.n-x.seit,x.frei);}}
   tippen(a){this.start(a);this.stopp(a);const x=this.akt.get(a);if(x&&x.aus)x.seit=Math.max(x.seit,this.n+2);}
   platz(p,ein){const b=this.karte[p];if(!b)return;
     if(!b.l){ein?this.start(b.k,vomPad(p)):this.stopp(b.k);return;}
     if(ein){const o={da:false,seit:performance.now()},pr=()=>{if(!langSicher(p)){o.t=setTimeout(pr,40);return;}o.da=true;this.start(b.l);};o.t=setTimeout(pr,LANG_MS);this.lang.set(p,o);}
     else{const o=this.lang.get(p);if(!o)return;this.lang.delete(p);clearTimeout(o.t);o.da?this.stopp(b.l):this.tippen(!abgelaufen&&performance.now()-o.seit>700?b.l:b.k);}}
-  alleLos(){this.fest=0;for(const o of this.lang.values())clearTimeout(o.t);this.lang.clear();for(const [a] of this.akt)if(a[0]==='t')this.M._bu_taste(parseInt(a.slice(2),16),0);this.akt.clear();this.M._bu_joy(0,0);if(this.M._bu_joy2)this.M._bu_joy2(0,0,0);this.M._bu_maus(0,0,0,0);}
+  alleLos(){this.fest=0;this.schwung=0;this.schwungBis=0;this.schwungAn=false;for(const o of this.lang.values())clearTimeout(o.t);this.lang.clear();for(const [a] of this.akt)if(a[0]==='t')this.M._bu_taste(parseInt(a.slice(2),16),0);this.akt.clear();this.M._bu_joy(0,0);if(this.M._bu_joy2)this.M._bu_joy2(0,0,0);this.M._bu_maus(0,0,0,0);}
   bild(){this.n++;let r=this.fest,f1=0,f2=0;
     for(const [a,x] of this.akt){if(x.aus&&this.n-x.seit>(JOY[a]&&this.einst.tipp==='fein'?FEIN:MINDEST)){this.akt.delete(a);if(a[0]==='t')this.M._bu_taste(parseInt(a.slice(2),16),0);continue;}
       if(x.pause){x.pause--;x.seit=this.n;continue;} // neuer Druck waehrend der Mindestzeit: kurz loslassen
       if(JOY[a])r|=JOY[a];else if(a==='f1')f1=1;else if(a==='f2')f2=1;else if(a==='f12')f1=f2=1;}
+    if(this.schwung){if(!this.einst.schwung||this.einst.modus==='maus'||this.n>this.schwungBis||this.n>this.schwungMax){this.schwung=0;this.schwungAn=false;}
+      else{if((r&1)||f1||f2){this.schwungAn=true;this.schwungBis=Math.min(this.schwungMax,Math.max(this.schwungBis,this.n+10));}
+        if(this.schwungAn||this.einst.schwung==='kurz'||this.einst.schwung==='lang')r|=this.schwung;}}
     if((this.dauer||(f1&&this.einst.dauer))&&this.einst.modus!=='maus')f1=(this.n>>2)&1;
     if((r&3)===3)r&=~3;if((r&12)===12)r&=~12;
     const s2=!!this.einst.spieler2&&this.einst.modus!=='maus';sp2Aktiv=s2;
@@ -86,5 +92,5 @@ class Steuerung{
       this.M._bu_joy(0,0);this.M._bu_maus((r&8?v:0)-(r&4?v:0)+(this.zx|0),(r&2?v:0)-(r&1?v:0)+(this.zy|0),f1|(this.zl|0),f2|(this.zr|0));this.zx=this.zy=0;}
     else{this.M._bu_joy(r,f1|(f2<<1));if(this.klick)this.M._bu_maus(0,0,--this.klick?1:0,0);}} // klick: ein Mausklick, ohne die Steuerung umzustellen
 }
-window.Tasten={platzVon,runter,hoch,gamepads,los,AMI,STD,Steuerung,hoeren:f=>{hoerer=f;},gedrueckt:p=>an.has(p),setSp2:x=>{sp2Aktiv=!!x;}};
+window.Tasten={platzVon,runter,hoch,gamepads,los,AMI,STD,Steuerung,hoeren:f=>{hoerer=f;},aufPad:f=>{padHoerer=f;},gedrueckt:p=>an.has(p),setSp2:x=>{sp2Aktiv=!!x;}};
 })();

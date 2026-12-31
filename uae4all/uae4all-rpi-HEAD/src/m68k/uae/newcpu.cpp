@@ -1378,6 +1378,9 @@ static void do_trace (void)
     }
 }
 
+extern int libretro_frame_end; /* Buustar */
+extern uae_u8 *extendedkickmemory;
+
 static int do_specialties (int cycles)
 {
     if (uae_regs.spcflags & SPCFLAG_COPPER)
@@ -1408,6 +1411,8 @@ static int do_specialties (int cycles)
 #endif
 	    do_copper ();
 	}
+	if (libretro_frame_end)
+	    break;
     }
 
     run_compiled_code();
@@ -1431,6 +1436,12 @@ static int do_specialties (int cycles)
 #endif
 
     while (uae_regs.spcflags & SPCFLAG_STOP) {
+	/* Buustar: Spiel hat INTENA vor AROS WaitTOF() geloescht (KS 1.3 schaltet VERTB dort wieder ein) */
+	if (extendedkickmemory && m68k_getpc () >= 0xE00000 && uae_regs.intmask < 3 && (intena & 0x4020) != 0x4020) {
+	    intena |= 0x4020;
+	    if (intena & intreq)
+		set_special (SPCFLAG_INT);
+	}
 	if (uae_regs.spcflags & (SPCFLAG_INT | SPCFLAG_DOINT)){
 	    int intr = intlev ();
 	    unset_special (SPCFLAG_INT | SPCFLAG_DOINT);
@@ -1457,6 +1468,8 @@ static int do_specialties (int cycles)
 #endif
     		do_copper ();
 	}
+	if (libretro_frame_end || (uae_regs.spcflags & SPCFLAG_BRK))
+	    break;
     }
 
     if (uae_regs.spcflags & SPCFLAG_TRACE)
@@ -1492,7 +1505,6 @@ static double cycles_factor;
 
 
 /* Same thing, but don't use prefetch to get opcode.  */
-extern int libretro_frame_end; /* Buustar */
 static void m68k_run (void)
 {
     libretro_frame_end=0;
