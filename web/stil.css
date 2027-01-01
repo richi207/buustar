@@ -4,6 +4,19 @@ html{font-size:clamp(20px,min(1.7vw,3.4vh),40px)}
 html,body{margin:0;height:100%;background:#050811;color:#eef3fc}
 body{font:1rem/1.38 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
 #bild{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:none}
+/* Nur auf den freien Flaechen neben dem Amiga-Bild. Keine Ebene ueber dem Spiel. */
+.flanke{position:fixed;top:0;bottom:0;width:var(--rand);pointer-events:none;
+  background:linear-gradient(90deg,#0b101e,#141b2d 80%,#1b2032 93%,#060815 97%,#03040a);
+  color:#9da8bf;text-align:center;font:700 clamp(11px,1.24vw,26px)/1.4 Consolas,monospace;letter-spacing:.08em}
+.flanke.links{left:0}
+.flanke.rechts{right:0;background:linear-gradient(270deg,#0b101e,#141b2d 80%,#1b2032 93%,#060815 97%,#03040a)}
+.flanke:before,.flanke:after{content:"";position:absolute;left:19%;width:62%;height:12vh;top:15%;
+  background:repeating-linear-gradient(#050815 0 3px,#252c3e 3px 4px,transparent 4px 7px)}
+.flanke:after{top:auto;bottom:15%}
+.schild{position:absolute;left:0;top:50%;transform:translateY(-50%);width:100%;text-shadow:0 2px #050912}
+.schild i{display:block;transform:skew(-22deg);width:3.3em;height:.45em;margin:0 auto .65em;
+  background:linear-gradient(90deg,#d34153 24%,transparent 24% 26%,#e49748 26% 49%,transparent 49% 51%,#50bfac 51% 74%,transparent 74% 76%,#407dd3 76%)}
+.schild small{display:block;color:#818ca4;font-size:.88em;letter-spacing:.12em}
 #datei{position:fixed;left:-999px;top:0;opacity:0}
 
 /* Hauptflaeche: tiefes Kosmos-Indigo mit dezentem Amiga-Copper-Lichtschein, ohne teure Filter auf TV-Boxen */
@@ -19,24 +32,30 @@ body{font:1rem/1.38 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:
 
 /* Kopfleiste & Typografie */
 .leiste{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 4px}
-.marke{display:flex;align-items:baseline;gap:10px}
-.syspill{font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#ffd39a;
-  background:linear-gradient(180deg,rgba(255,152,64,.18),rgba(255,120,40,.08));border:1px solid rgba(255,176,92,.35);
-  border-radius:99px;padding:3px 11px;white-space:nowrap}
+.deck{position:relative;background:#0a1032;isolation:isolate;border-bottom:3px solid #5282fa}
+.panorama{display:block;width:100%;height:auto}
+.deck .marke{margin:0;position:absolute;top:5%;left:2%;color:#c6f2ff;font:bold .71rem/1.1 Consolas,monospace;letter-spacing:.24em;text-transform:uppercase}
+.deck .marke b{position:absolute;overflow:hidden;width:1px;height:1px;clip-path:inset(50%)}
+.deck .marke span:before,.rubrik:before,.pause h2:before{
+  content:"";display:inline-block;vertical-align:middle;width:2.2em;height:.8em;margin-right:.6em;transform:skewX(-25deg);
+  background:linear-gradient(90deg,#ff394e 20%,transparent 20% 26%,#ffb341 26% 46%,transparent 46% 52%,#5ef7c3 52% 72%,transparent 72% 78%,#529eff 78%)}
+.modelle{position:absolute;bottom:5%;left:1.4%;font:bold .78rem/1.2 Consolas,monospace;color:#fff4ce;letter-spacing:.09em}
+.modelle span{margin-left:.9em;letter-spacing:.04em;color:#a8dcff}
+.modelle span:before{content:"";display:inline-block;width:.63em;height:.43em;margin:0 .48em .1em 0;background:#51f692;box-shadow:0 0 7px #4aff7f;transform:skewX(-18deg)}
 h1{font-size:1.52rem;font-weight:800;letter-spacing:-.01em;margin:0 0 4px}
-h1 b{background:linear-gradient(135deg,#ffb85c 0%,#ff7b33 60%,#ff5938 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 h2{font-size:1.18rem;font-weight:700;margin:0 0 8px;color:#f5f8ff}
 p{margin:4px 0 11px;max-width:44em;color:#c0cce6}
-.unter{margin:0 0 12px;color:#9eb0d6;font-size:.92rem}
-.rubrik{font-size:.76rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8fa5d4;margin:12px 2px 4px}
+.unter{margin:.3rem 0 .24rem;color:#baceee;font-size:.82rem;max-width:none}
+.rubrik{font:bold .8rem/1.25 Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#badeff;margin:.55rem 0 .15rem;display:flex;align-items:center}
+.rubrik:after{content:"";flex:1;margin-left:.8em;height:5px;border-block:1px solid #416097}
 
 /* Knoepfe & TV-Fokusring */
 .reihe{display:flex;flex-wrap:wrap;margin:0 -6px}
 button{font:inherit;color:#eef3fc;
   background:linear-gradient(180deg,#253868 0%,#1a284d 100%);
-  border:3px solid rgba(140,175,245,.14);border-radius:13px;padding:10px 17px;margin:6px;
+  border:3px solid #435e98;border-right-color:#273e70;border-bottom-color:#1c315f;border-radius:5px;padding:10px 17px;margin:6px;
   text-align:left;cursor:pointer;outline:none;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 5px 14px rgba(0,0,0,.3);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 3px 0 #050918;
   transition:background .1s,border-color .1s,box-shadow .1s}
 button small{display:block;color:#a8b8dc;font-size:.78rem;font-weight:400;margin-top:2px;line-height:1.25}
 button.haupt{background:linear-gradient(180deg,#2f6de0 0%,#204ea8 100%);border-color:rgba(130,185,255,.28);font-weight:600}
@@ -49,6 +68,37 @@ button.haupt.fokus{background:linear-gradient(180deg,#4488ff 0%,#2b62c9 100%);bo
 button.rot.fokus{background:linear-gradient(180deg,#a43a4c 0%,#7b2534 100%);border-color:#ffbe5c}
 
 /* Start-Kacheln & Spielebibliothek */
+#ui.start,#ui.willkommen{padding:clamp(12px,2.9vh,40px) 4vw 16px;background:linear-gradient(150deg,#111c42,#080d22 65%)}
+.start .funktion{width:calc(25% - 12px);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.33rem;
+  min-height:4.45rem;padding:.4rem .05rem;text-align:center;font-size:.92rem;font-weight:650;line-height:1.17}
+.funktion canvas{width:2.1rem;height:1.8rem;image-rendering:pixelated}
+.start .funktion.fokus,.start .demo.fokus,.bibliothek .karte.fokus{
+  background:linear-gradient(#2e70dc,#184097);border-color:#ffda78;box-shadow:0 0 0 2px #ff9637,0 5px 0 #070823,inset 0 2px 0 #5fa8ff}
+.demo{width:calc(50% - 12px);display:flex;align-items:center;gap:.75rem;padding:.28rem;font-weight:700}
+.demo canvas{width:5.4rem;height:3.3rem;image-rendering:pixelated}
+.demo small{color:#bfd6fb}
+.bibliothek .karte small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.bibliothek .karte:nth-child(4n+2) .disk:not(.hd){background:#7046a9}
+.bibliothek .karte:nth-child(4n+3) .disk:not(.hd){background:#216d85}
+.bibliothek .karte:nth-child(4n) .disk:not(.hd){background:#8f405d}
+.start .klein{margin-top:.3rem}
+.start .navfuss{margin-top:.3rem;padding-top:.25rem;color:#b4c8ee}
+.pause h2{display:flex;align-items:center}
+.pause h2:after{content:"BRUUXER";font:bold .68rem Consolas,monospace;letter-spacing:.14em;margin-left:auto;color:#92dfff}
+.pause .schnelltaste{font-family:Consolas,monospace;font-weight:800;color:#ffe297}
+.pause button{padding:.42rem .72rem}
+.karte canvas,.held canvas{width:3.2rem;height:2.5rem;image-rendering:pixelated;flex:none}
+.held canvas{width:7.2rem;height:4.4rem}
+#ui .held,#ui .hinweiskarte{border-top:3px solid #71c9ff;border-radius:6px}
+#ui .hinweiskarte{max-width:none}
+@media(min-width:761px) and (max-height:540px){
+  .start .funktion{min-height:4rem}
+  .start .rubrik{margin-top:.35rem}
+  .start .klein{margin-top:0}
+  .start .navfuss{margin-top:0}
+  .start .spiele .weiter{min-height:3.8rem;padding:4px 12px}
+  .start .spiele .weiter img{width:3.8rem;height:2.85rem}
+}
 .liste{display:block}.liste button{display:block;width:calc(100% - 12px)}
 .spiele button{width:calc(33.333% - 12px);min-height:4.2rem;overflow:hidden}
 .spiele button.weiter{width:calc(100% - 12px);min-height:4.7rem;padding:10px 18px;
@@ -157,4 +207,9 @@ button.rot.fokus{background:linear-gradient(180deg,#a43a4c 0%,#7b2534 100%);bord
 .introwrap{position:fixed;inset:0;background:#070412;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .introwrap canvas{width:100%;height:100%;display:block}
 .introknopf{position:fixed;right:20px;top:16px;z-index:5;opacity:.88}
-@media(max-width:700px){#ui{padding:14px}.spiele button{width:calc(50% - 12px)}.spiele button.weiter{width:calc(100% - 12px)}.held{flex-direction:column}}
+@media(min-width:1100px){.deck .marke{font-size:1.04rem}.modelle{font-size:1.02rem}.start .funktion{min-height:5rem;font-size:1rem}.start .rubrik{margin-top:.8rem}.demo canvas{width:6.48rem;height:3.96rem}}
+@media(max-width:760px){#ui{padding:14px}.spiele button,.start .funktion{width:calc(50% - 12px)}.spiele button.weiter,.demo{width:calc(100% - 12px)}.held{flex-direction:column}
+  .deck .marke{font-size:1.6vw}.modelle{font-size:1.84vw}.start .funktion{min-height:3.6rem}.funktion canvas{width:1.68rem;height:1.44rem}
+  .pause h2:after{display:none}.unter{font-size:.74rem}.hinweiskarte{padding:12px}.demo{gap:.5rem}}
+@media(max-width:500px){.spiele button{width:calc(100% - 12px)}.modelle span{display:none}.modelle,.deck .marke{font-size:2vw}.start .funktion{font-size:.79rem}}
+@media(prefers-reduced-motion:reduce){#meldung.guru,#ladebild .copper,#ladebild .ldisk{animation:none}button{transition:none}}

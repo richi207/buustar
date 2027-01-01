@@ -19,14 +19,17 @@ const P=[
    einst:{modus:'joy',halten:false,tipp:'normal'},tasten:INTRO,
    tasteT:['▲ ▼ ◀ ▶ = laufen und Gold sammeln, OK = Aktion und Auswahl.','▲ ▼ ◀ ▶ = move and collect gold, OK = action and select.']},
   {id:'arkanoid',name:'Arkanoid',
+   startTaste:'F1',startT:['Im Vorspann mit OK klicken. Bei der Spielerauswahl im Pausenmenü F1 wählen. ◀ ▶ bewegen den Schläger, OK wirft den Ball ab.','Click with OK in the intro. At player selection, choose F1 in the pause menu. ◀ ▶ move the bat, OK launches the ball.'],
    summe:['901120:cvkdvc107irrq'],vol:['m.m.c.s'],re:/^arkanoid(\b|$)/,behalteName:/revenge/i,
    einst:{modus:'maus'},tasten:{rw:{k:'t:40'}},
    tasteT:['Steuerung steht auf Maus: ◀ ▶ bewegt den Schläger flüssig, OK startet, wirft den Ball ab und feuert Laser.','Control is set to Mouse: ◀ ▶ moves the bat smoothly, OK starts, launches the ball and fires lasers.']},
   {id:'giana',name:'The Great Giana Sisters',
+   startT:['Im Pausenmenü auf Maus wechseln. ▼ bis START GAME, OK und den Text mit OK bestätigen. Zurück auf Joystick. Bei TIME WARP und am Titelbild jeweils OK, bei LEFT FOR ONE ◀ drücken.','Switch to Mouse in the pause menu. ▼ to START GAME, OK, then OK to confirm the text. Switch to Joystick. Press OK at TIME WARP and again at the title screen. Press ◀ at LEFT FOR ONE.'],
    summe:['901120:wfs8jg16fbule'],re:/giana\s*sisters/,
    einst:{modus:'joy',halten:'lr'},tasten:Object.assign({},INTRO,{rw:{k:'t:40'}}),
-   tasteT:['◀ oder ▶ kurz antippen = Giana läuft weiter, ▲ = springen, OK = Schuss und Start. Im Vorspann mit ▼ auf «START GAME» und OK (oder Play lang = Mausklick).','Tap ◀ or ▶ = Giana keeps running, ▲ = jump, OK = shoot and start. In trainer menus press ▼ to “START GAME” and OK (or hold Play = mouse click).']},
+   tasteT:['◀ ▶ antippen zum Laufen, ▲ zum Springen, OK zum Schiessen. Für Mausmenüs die Steuerung im Pausenmenü wechseln.','Tap ◀ ▶ to run, ▲ to jump, OK to shoot. Switch controls in the pause menu for mouse menus.']},
   {id:'rick',name:'Rick Dangerous',
+   startTaste:'F5',startT:['Im Pausenmenü zuerst «Mausklick», bei SETROX dann F5 wählen. Am Titelbild OK drücken. ◀ ▶ antippen zum Laufen, ▲ zum Springen. OK + ▲ schiesst, OK + ▼ legt Dynamit.','Choose Mouse click in the pause menu, then F5 at SETROX. Press OK at the title screen. Tap ◀ ▶ to run, ▲ to jump. OK + ▲ shoots, OK + ▼ drops dynamite.'],
    summe:['901120:1vz5bd8rhlpy0'],re:/^rick\s*dangerous(\s*(2|ii))?$/,behalteName:/2|ii/i,
    einst:{modus:'joy',halten:'lr'},tasten:INTRO,
    tasteT:['◀ ▶ antippen = weiterlaufen, ▲ = springen. OK + ▲ = schiessen, OK + ◀/▶ = Stock, OK + ▼ = Dynamit. Play lang = Mausklick für den Vorspann.','Tap ◀ ▶ = keep running, ▲ = jump. OK + ▲ = shoot, OK + ◀/▶ = stick, OK + ▼ = dynamite. Hold Play = mouse click for the intro.']},
@@ -335,7 +338,8 @@ function anwenden(s,p,nurLeer){
   if(p.name&&(!nurLeer||!s.name||s.name.length<4||norm(s.name)===norm(p.name)))s.name=titel(p,s.name);
   const hatAga=AGA_ONLY.has(norm(s.name))||(s.disks||[]).some(d=>d.aga||istAgaTag(d.name||d.datei));
   const basis=hatAga?Object.assign({aga:true,cpu:'020',speicher:'6m'},p.einst):p.einst;
-  s.einst=nurLeer?Object.assign({kick:'aros'},basis,s.einst):Object.assign({},s.einst,{kick:(s.einst&&s.einst.kick)||'aros'},basis);
+  // Eigene Disketten erben ihre Systemwahl beim Import. Nur freie Titel verlangen AROS.
+  s.einst=nurLeer?Object.assign({},basis,s.einst):Object.assign({},s.einst,basis);
   const m=(p.einst&&p.einst.modus)||'joy';
   if(p.tasten&&Object.keys(p.tasten).length){
     s.tasten=s.tasten||{};

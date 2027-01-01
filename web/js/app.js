@@ -62,24 +62,75 @@ function zurueck(){if(lernen){const f=lernen;lernen=null;f(null);return;}if(bele
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&imSpiel&&A&&A.M){if(A.laeuft)menu();autoSpeichern();}});
 addEventListener('pagehide',()=>{if(imSpiel&&A&&A.M){sichern();autoSpeichern();}});
 /* Bei offener Tastatur steht das Bild kleiner darueber, damit man sieht, was man tippt */
-function einpassen(){if(imSpiel)A.passen(einst.bild,ui.classList.contains('unten')?ui.offsetHeight:0);}
+let spar=false,rahmen=true;
+function einpassen(){if(imSpiel)A.passen(einst.bild,ui.classList.contains('unten')?ui.offsetHeight:0,spar);}
 addEventListener('resize',einpassen);
 /* ---------- Bibliothek ---------- */
-const juengstesBild=async s=>{const l=[await W.hol('staende',s.id+':auto'),...(await staende(s))].filter(x=>x&&x.bild).sort((a,c)=>c.zeit-a.zeit);return l[0]?l[0].bild:null;};
+function kopf(kicks){
+  return el('header',{class:'deck'},
+    Retro.titel(),el('h1',{class:'marke'},el('span',{},'Bruuxer'),el('b',{},'Buustar')),
+    el('div',{class:'modelle'},'AMIGA 500 / 1200',el('span',{},kicks?'KICKSTART + AROS':'AROS')));
+}
+function hauptTaste(i,name,aktion){
+  const e=b('',aktion,'funktion');
+  e.append(Retro.icon(i),el('span',{},name));
+  return e;
+}
+function sofort(f,i){
+  const e=b('',()=>freiSeite(f,()=>haupt(f.name)),'demo');
+  e.append(Retro.spielbild(i===1),el('span',{},f.name,el('small',{},i?t('wurm'):t('gold'))));
+  return e;
+}
+function plaetze(s,index){
+  const hole=nr=>index.get(s.id+':'+nr);
+  const st=[0,1,2].map(hole),au=hole('auto');
+  const alle=[au,...st].filter(Boolean).sort((a,b)=>b.zeit-a.zeit);
+  const letzt=alle.find(x=>x.kern===KERN);
+  return {st,au,letzt,bild:(letzt||alle[0]||{}).bild};
+}
+async function ladeStand(s,x){
+  belegt=true;
+  try{
+    const stand=await W.hol('staende',x.key);
+    if(!stand||stand.kern!==KERN)return meldung(t(stand?'alterStand':'frei'));
+    return await starte(s,stand);
+  }finally{belegt=false;}
+}
+function startAuswahl(s,{letzt,au},zurSeite){
+  const neu=()=>starte(s);
+  return [
+    letzt?b(t('weiterH'),()=>sicher(()=>ladeStand(s,letzt)),'haupt'):null,
+    b(au&&au.kern===KERN?t('neuSpiel'):t('spielen'),()=>au&&au.kern===KERN?frage(t('autoNeu'),neu,zurSeite):neu(),letzt?'':'haupt')
+  ];
+}
 async function haupt(wo){await autoGesichert.catch(()=>{});const s=(await W.alle('spiele')).sort((x,y)=>y.zeit-x.zeit),kicks=(await W.hol('werte','kicks'))||[];
   for(const x of s)if(!freiVon(x)&&x.profil===undefined&&window.Profile){const pr=Profile.erkennen(x.disks,x.name);if(pr)Profile.anwenden(x,pr,true);else x.profil='';await W.setz('spiele',x.id,x);}
-  const bilder=await Promise.all(s.map(juengstesBild));
-  let z=await W.hol('werte','zuletzt');const zs=z&&z.kern===KERN&&s.find(x=>x.id===z.id),zx=zs&&await W.hol('staende',zs.id+':'+z.nr);
-  const weiterB=zx&&zx.kern===KERN?b('',()=>sicher(async()=>{await autoGesichert.catch(()=>{});const x=await W.hol('staende',zs.id+':'+z.nr);return x&&x.kern===KERN?starte(zs,x):spielseite(zs);}),'haupt weiter'):null;
-  if(weiterB)weiterB.append(el('img',{src:z.bild,alt:''}),el('span',{class:'ktext'},t('weiterH'),el('small',{},zs.name+' · '+zeitText(z.zeit))));
+  const index=await W.vorschauen(),bilder=s.map(x=>plaetze(x,index).bild);
+  const z=await W.hol('werte','zuletzt'),zs=z&&z.kern===KERN&&s.find(x=>x.id===z.id),zx=zs&&index.get(zs.id+':'+z.nr);
+  const weiterB=zx&&zx.kern===KERN?b('',()=>sicher(()=>ladeStand(zs,zx)),'haupt weiter'):null;
+  if(weiterB)weiterB.append(el('img',{src:zx.bild,alt:''}),el('span',{class:'ktext'},t('weiterH'),el('small',{},zs.name+' · '+zeitText(zx.zeit))));
   /* Gleicher Name mehrmals: Dateiname dazu */
-  const klein=x=>{const ex=einstVon(x);return [ex.aga?'A1200':null,x.disks.some(d=>d.hdf)?'HD':x.disks.length>1?x.disks.length+' '+t('disketten'):'',(freiVon(x)||profilVon(x))?'✓ '+t('tvProfil'):'',s.some(y=>y!==x&&y.name===x.name)?x.disks[0].name:''].filter(Boolean).join(' · ')||null;};
-  zeige('',()=>frage(t('verlassen'),()=>{const n=((history.state&&history.state.wache)||0)+1;history.go(-n);setTimeout(()=>meldung(t('verlassenGeht'),6000),700);},()=>haupt()),[
-    el('div',{class:'leiste'},el('div',{class:'marke'},el('h1',{},el('b',{},'Buustar'))),el('span',{class:'syspill'},'Amiga 500 / 1200 · '+(kicks.length?'Kickstart / AROS':'AROS'))),
-    el('p',{class:'unter'},t('unter')),
-    el('div',{class:'reihe spiele'},weiterB,b(t('freiB')+' ('+FREI.length+')',()=>freiListe(),weiterB?'k-frei':'haupt',t('freiK')),b(t('laden'),()=>waehle(),'',t('ladenK')),b(t('allg'),()=>allgemein(),'',t('allgK')),b(t('hilfe'),()=>hilfe(()=>haupt(t('hilfe'))),'',t('hilfeK')),
-      s.map((x,i)=>{const e=b('',()=>spielseite(x),'karte'),hd=x.disks.some(d=>d.hdf);e.append(bilder[i]?el('img',{src:bilder[i],alt:''}):el('span',{class:hd?'disk hd':'disk','aria-hidden':'true'}),el('span',{class:'ktext'},x.name,klein(x)?el('small',{},klein(x)):null));e.dataset.id=x.id;return e;})),
-    s.length?null:el('p',{},t('leer')),el('div',{class:'reihe klein'},b(t('introB'),()=>bruuxerIntro(()=>haupt(t('introB')))),b(t('alleSp'),()=>extern('https://bruuxer.com/online-games.html','bruuxer.com',()=>haupt(t('alleSp')))),b('Bruuxer.com',()=>extern('https://bruuxer.com/','bruuxer.com',()=>haupt('Bruuxer.com')))),navFuss()].map(x=>x),wo);
+  const namen=new Map();
+  for(const x of s)namen.set(x.name,(namen.get(x.name)||0)+1);
+  function karte(x,i){
+    const e=b('',()=>spielseite(x),'karte'),hd=x.disks.some(d=>d.hdf);
+    const klein=[einstVon(x).aga?'A1200':null,hd?'HD':x.disks.length>1?x.disks.length+' '+t('disketten'):'',
+      namen.get(x.name)>1?x.disks[0].name:(freiVon(x)||profilVon(x))?'✓ '+t('tvProfil'):''].filter(Boolean).join(' · ');
+    e.append(bilder[i]?el('img',{src:bilder[i],alt:''}):el('span',{class:hd?'disk hd':'disk','aria-hidden':'true'}),
+      el('span',{class:'ktext'},x.name,klein?el('small',{},klein):null));
+    e.dataset.id=x.id;return e;
+  }
+  zeige('start',()=>frage(t('verlassen'),()=>{const n=((history.state&&history.state.wache)||0)+1;history.go(-n);setTimeout(()=>meldung(t('verlassenGeht'),6000),700);},()=>haupt()),[
+    kopf(kicks.length),el('p',{class:'unter'},t('unter')),
+    weiterB?el('div',{class:'reihe spiele'},weiterB):null,
+    el('div',{class:'reihe funktionen'},
+      hauptTaste(0,t('freiB')+' ('+FREI.length+')',()=>freiListe()),
+      hauptTaste(1,t('laden'),()=>waehle()),
+      hauptTaste(2,t('allg'),()=>allgemein()),
+      hauptTaste(3,t('hilfe'),()=>hilfe(()=>haupt(t('hilfe'))))),
+    el('h2',{class:'rubrik'},s.length?t('eigeneSp')+' · '+s.length:t('sofort')),
+    s.length?el('div',{class:'reihe spiele bibliothek'},s.map(karte)):el('div',{class:'reihe demos'},FREI.filter(f=>f.datei).map(sofort)),
+    el('div',{class:'reihe klein'},b(t('introB'),()=>bruuxerIntro(()=>haupt(t('introB')))),b(t('alleSp'),()=>extern('https://bruuxer.com/online-games.html','bruuxer.com',()=>haupt(t('alleSp')))),b('Bruuxer.com',()=>extern('https://bruuxer.com/','bruuxer.com',()=>haupt('Bruuxer.com')))),navFuss()],wo);
   }
 /* Fremde Seite nur nach Rueckfrage, sonst ist mit einem Fehlklick alles weg */
 const extern=(url,x,z)=>frage(t('oeffneF',x),()=>location.assign(url),z);
@@ -90,15 +141,15 @@ const woher=z=>zeige('',z,[el('h1',{},t('woher')),absaetze(t('woherT')),el('div'
 const anbieter=u=>/github/i.test(u)?'GitHub':/retroguru/i.test(u)?'Retroguru':'Aminet';
 const freiDa=async f=>(await W.alle('spiele')).find(s=>s.disks.some(d=>d.summe===f.summe));
 const freiListe=async wo=>{const l=(await W.alle('spiele')).flatMap(s=>s.disks.map(d=>d.summe));zeige('',()=>haupt(t('freiB')),[el('h1',{},t('freiB')+' ('+FREI.length+')'),el('p',{},t('freiP')),
-  el('div',{class:'reihe spiele'},FREI.map(f=>{const bereit=f.datei||l.includes(f.summe),e=b('',()=>freiSeite(f),'karte');e.append(el('span',{class:'disk','aria-hidden':'true'}),el('span',{class:'ktext'},f.name,el('small',{},(bereit?t('frei1'):t('frei2',anbieter(f.url)))+' · '+f.autor.split('(')[0].trim())));return e;})),
+  el('div',{class:'reihe spiele bibliothek'},FREI.map(f=>{const bereit=f.datei||l.includes(f.summe),e=b('',()=>freiSeite(f),'karte');e.append(f.datei?Retro.spielbild(f===FREI[1]):el('span',{class:'disk','aria-hidden':'true'}),el('span',{class:'ktext'},f.name,el('small',{},bereit?t('frei1'):t('frei2',anbieter(f.url)))));return e;})),
   el('div',{class:'reihe'},b(t('startB'),()=>haupt(t('freiB')))),navFuss()],wo);};
-async function freiSeite(f){const da=await freiDa(f);if(da&&!da.vor){Object.assign(da,{name:f.name,vor:f.vor,einst:Object.assign({},da.einst,{kick:'aros'},f.einst),tasten:Object.assign({},da.tasten,{joy:Object.assign({},f.tasten,da.tasten&&da.tasten.joy)})});await W.setz('spiele',da.id,da);} // frueher von Hand geladen: Einstellungen nachreichen
-  const z=()=>freiListe(f.name),n=sprache(),vb=da&&await juengstesBild(da);
-  zeige('',z,[el('div',{class:'held'},vb?el('img',{class:'heldbild',src:vb,alt:''}):el('span',{class:'disk','aria-hidden':'true'}),
+async function freiSeite(f,rueck){const da=await freiDa(f);if(da&&!da.vor){Object.assign(da,{name:f.name,vor:f.vor,einst:Object.assign({},da.einst,{kick:'aros'},f.einst),tasten:Object.assign({},da.tasten,{joy:Object.assign({},f.tasten,da.tasten&&da.tasten.joy)})});await W.setz('spiele',da.id,da);} // frueher von Hand geladen: Einstellungen nachreichen
+  const z=rueck||(()=>freiListe(f.name)),n=sprache(),stand=da&&plaetze(da,await W.vorschauen(da.id)),vb=stand&&stand.bild;
+  zeige('',z,[el('div',{class:'held'},vb?el('img',{class:'heldbild',src:vb,alt:''}):f.datei?Retro.spielbild(f===FREI[1]):el('span',{class:'disk','aria-hidden':'true'}),
       el('div',{class:'heldinfo'},el('h1',{},f.name),el('p',{class:'meta'},t('von')+' '+f.autor+' · '+f.lizenz[n]),el('p',{},f.text[n]))),
     el('p',{class:'tippbox'},f.tasteT[n]),da||f.datei?null:absaetze(t('freiS')),
-    el('div',{class:'reihe'},da?b(t('spielen'),()=>starte(da),'haupt'):f.datei?b(t('spielen'),()=>freiHolen(f),'haupt'):[b(t('holen'),()=>lade(f.url),'haupt'),b(t('oeffnen'),()=>waehle())],
-      b(t('seite'),()=>extern(f.seite,new URL(f.seite).host,()=>freiSeite(f))),b(t('zurueck'),z),b(t('startB'),()=>haupt(t('freiB'))))]);}
+    el('div',{class:'reihe'},da?startAuswahl(da,stand,()=>freiSeite(f)):f.datei?b(t('spielen'),()=>freiHolen(f),'haupt'):[b(t('holen'),()=>lade(f.url),'haupt'),b(t('oeffnen'),()=>waehle())],
+      b(t('seite'),()=>extern(f.seite,new URL(f.seite).host,()=>freiSeite(f,rueck))),b(t('zurueck'),z),b(t('startB'),()=>haupt(t('freiB'))))]);}
 const freiHolen=f=>sicher(async()=>{belegt=true;meldung(t('lese'),0);let r;try{const a=await fetch(f.datei);if(!a.ok)throw 0;r=await Import.importieren([new File([await a.arrayBuffer()],f.datei.replace(/^.*\//,''))]);}catch(e){belegt=false;return meldung(t('freiFehl'),7000);}
   belegt=false;meldung('');if(r.spiele[0])return starte(r.spiele[0]);ergebnis(r,()=>freiSeite(f));});
 const lade=u=>{const a=el('a',{href:u,download:''});document.body.append(a);a.click();a.remove();};
@@ -161,7 +212,7 @@ function ergebnis(r,z){zeige('',z,[el('h2',{},t(r.spiele.length||r.kicks.length?
   r.fehler.slice(0,12).map(f=>el('p',{},f[0]+': '+t('f_'+f[1],f[2]))),el('div',{class:'liste'},r.spiele.map(x=>b(x.name,()=>spielseite(x)))),el('div',{class:'reihe'},b(t('zurueck'),z),b(t('startB'),()=>haupt()))]);}
 async function spielseite(s,wo){await autoGesichert.catch(()=>{});s=await W.hol('spiele',s.id)||s;
   if(!freiVon(s)&&s.profil===undefined&&window.Profile){const pr=Profile.erkennen(s.disks,s.name);if(pr)Profile.anwenden(s,pr,true);else s.profil='';await W.setz('spiele',s.id,s);}
-  const st=await staende(s),au=await W.hol('staende',s.id+':auto'),alleSt=[au,...st].filter(Boolean),letzt=alleSt.filter(x=>x.kern===KERN).sort((a,c)=>c.zeit-a.zeit)[0],vb=(letzt||alleSt.sort((a,c)=>c.zeit-a.zeit)[0]||{}).bild;
+  const stand=plaetze(s,await W.vorschauen(s.id)),{st,au,bild:vb}=stand;
   const fr=freiVon(s),pr=profilVon(s),e=einstVon(s),hd=s.disks.some(d=>d.hdf);
   const chips=[fr?el('span',{class:'chip ok'},t('freiErkannt')):pr?el('span',{class:'chip ok'},t('erkannt')):null,
     e.aga?el('span',{class:'chip ok'},'Amiga 1200 · AGA'):null,
@@ -173,11 +224,11 @@ async function spielseite(s,wo){await autoGesichert.catch(()=>{});s=await W.hol(
     el('div',{class:'held'},vb?el('img',{class:'heldbild',src:vb,alt:''}):el('span',{class:hd?'disk hd':'disk','aria-hidden':'true'}),
       el('div',{class:'heldinfo'},el('h1',{},s.name),el('p',{class:'meta'},(fr?t('von')+' '+fr.autor+' · ':'')+s.disks.map(d=>d.name).join(' · ')),el('div',{class:'chips'},chips))),
     tippVon(s),
-    el('div',{class:'reihe'},letzt?b(t('weiterH'),()=>starte(s,letzt),'haupt'):null,b(t('spielen'),()=>starte(s),letzt?'':'haupt'),au||st.some(Boolean)?b(t('weiterSp'),()=>standwahl(s,false,()=>spielseite(s,t('weiterSp')))):null,
+    el('div',{class:'reihe'},startAuswahl(s,stand,()=>spielseite(s)),au||st.some(Boolean)?b(t('weiterSp'),()=>standwahl(s,false,()=>spielseite(s,t('weiterSp')))):null,
       b(t('tastenB'),()=>belegung(s,()=>spielseite(s,t('tastenB')))),b(t('einstB'),()=>optionen(s,()=>spielseite(s,t('einstB'))))),
     el('div',{class:'reihe'},b(t('startB'),()=>haupt(s.id)),b(t('dazu'),()=>waehle(r=>dazu(s,r))),b(t('entf'),()=>frage(t('entfF',s.name),()=>entferne(s),()=>spielseite(s)),'rot')),navFuss()],wo);}
 async function dazu(s,r){for(const x of r.spiele){if(x.id===s.id)continue;s=await W.hol('spiele',s.id);let n=Math.max(...s.disks.map(d=>d.nr),0);for(const d of x.disks)s.disks.push(Object.assign(d,{nr:d.nr&&!s.disks.some(y=>y.nr===d.nr)?d.nr:++n}));
-    s.disks.sort((a,c)=>a.nr-c.nr);await W.setz('spiele',s.id,s);if(x.disks.length&&!(await staende(x)).some(Boolean)&&!(await W.hol('staende',x.id+':auto'))&&Date.now()-x.zeit<60000)await W.weg('spiele',x.id);}
+    s.disks.sort((a,c)=>a.nr-c.nr);await W.setz('spiele',s.id,s);if(x.disks.length&&!(await W.vorschauen(x.id)).size&&Date.now()-x.zeit<60000)await W.weg('spiele',x.id);}
   if(r.fehler.length)ergebnis({spiele:[],kicks:[],fehler:r.fehler},()=>spielseite(s));else spielseite(s);}
 async function entferne(s){await autoGesichert.catch(()=>{});const andere=(await W.alle('spiele')).filter(x=>x.id!==s.id).flatMap(x=>x.disks.map(d=>d.id));
   for(const d of s.disks)if(!andere.includes(d.id)){await W.weg('dateien',d.id);await W.weg('dateien',d.id+':neu');}for(const i of [0,1,2,'auto'])await W.weg('staende',s.id+':'+i);for(const d of s.disks)offen.delete(d.id);const z=await W.hol('werte','zuletzt');if(z&&z.id===s.id)await W.weg('werte','zuletzt');await W.weg('spiele',s.id);haupt();}
@@ -185,11 +236,20 @@ async function entferne(s){await autoGesichert.catch(()=>{});const andere=(await
 async function allgemein(wo){const k=(await W.hol('werte','kicks'))||[],z=()=>haupt(t('allg'));
   zeige('',z,[el('h1',{},t('allg')),el('div',{class:'liste zeile'},zeile(t('sprache'),sprache()?'English':'Deutsch',()=>{sprache(1-sprache());W.setz('werte','sprache',sprache());allgemein();}),
       zeile(t('e_schwung'),SCHWUNGDEF?t('sw_'+SCHWUNGDEF):t('aus'),()=>{const l=['sprung','kurz','lang',false];SCHWUNGDEF=l[(l.indexOf(SCHWUNGDEF)+1)%l.length];W.setz('werte','schwung',SCHWUNGDEF);allgemein(t('e_schwung'));}),
+      sparTaste(()=>allgemein(t('e_spar'))),
+      rahmenTaste(()=>allgemein(t('e_rahmen'))),
       zeile(t('e_crt'),t('crt_'+CRTDEF),()=>{const l=['aus','fein','stark'];CRTDEF=l[(l.indexOf(CRTDEF)+1)%l.length];W.setz('werte','crt',CRTDEF);allgemein(t('e_crt'));}),
       zeile(t('e_floppy'),t(FLOPPY?'an':'aus'),()=>{FLOPPY=!FLOPPY;W.setz('werte','floppy',FLOPPY);allgemein(t('e_floppy'));}),
       zeile(t('kicks'),'',()=>waehle(r=>r.kicks.length?(meldung(t('kickNeu'),6000),allgemein()):ergebnis(r,()=>allgemein()))),
       k.map(x=>zeile('Kickstart: '+x.name,t('entf'),()=>frage(t('kickW',x.name),async()=>{await W.weg('dateien',x.id);await W.setz('werte','kicks',k.filter(y=>y.id!==x.id));allgemein();},()=>allgemein())))),
     el('p',{},t('kicksK')),el('div',{class:'reihe'},b(t('lizenz'),()=>lizenz(()=>allgemein(t('lizenz')))),b(t('startB'),z)),navFuss()],wo);}
+const sparTaste=z=>zeile(t('e_spar'),t(spar?'sparAn':'sparAus'),()=>sicher(async()=>{
+  await W.setz('werte','spar',!spar);spar=!spar;einpassen();z();
+}));
+const rahmenTaste=z=>zeile(t('e_rahmen'),t(rahmen?'an':'aus'),()=>sicher(async()=>{
+  await W.setz('werte','rahmen',!rahmen);rahmen=!rahmen;
+  if(A){A.rahmen=rahmen;einpassen();}z();
+}));
 const VORG={modus:'joy',kick:'aros',aga:false,cpu:'000',speicher:'512',bild:'normal',crt:'aus',halten:false,schwung:'sprung',tipp:'normal',dauer:false,df1:true,spieler2:false};
 const freiVon=s=>FREI.find(f=>(s.disks||[]).some(d=>d.summe===f.summe));
 const profilVon=s=>!freiVon(s)&&window.Profile?Profile.von(s):null;
@@ -206,6 +266,8 @@ async function optionen(s,z,wo){const k=(await W.hol('werte','kicks'))||[],e=ein
   const rund=(n,l,w,f)=>zeile(t(l),f(e[n]),()=>setz(n,w[(w.indexOf(e[n])+1)%w.length],t(l))),anaus=x=>t(x?'an':'aus');
   zeige(imSpiel?'ueber':'',z,[el('h2',{},s.name+' · '+t('einstB')),el('div',{class:'liste zeile'},
     rund('modus','m_modus',['joy','maus'],x=>t(x)),rund('bild','e_bild',['normal','gross','breit'],x=>t('b_'+x)),rund('crt','e_crt',['aus','fein','stark'],x=>t('crt_'+x)),
+    sparTaste(()=>optionen(s,z,t('e_spar'))),
+    rahmenTaste(()=>optionen(s,z,t('e_rahmen'))),
     zeile(t('e_floppy'),t(FLOPPY?'an':'aus'),()=>{FLOPPY=!FLOPPY;W.setz('werte','floppy',FLOPPY);optionen(s,z,t('e_floppy'));}),
     rund('halten','e_halten',[false,'lr','alle'],x=>x?t('h_'+x):t('aus')),rund('schwung','e_schwung',[false,'sprung','kurz','lang'],x=>x?t('sw_'+x):t('aus')),rund('tipp','e_tipp',['normal','fein'],x=>t('t_'+x)),rund('dauer','e_dauer',[false,true],anaus),
     rund('spieler2','e_sp2',[false,true],x=>x?t('sp2_an'):t('aus')),
@@ -223,7 +285,23 @@ const KBN={};KB.flat().forEach(x=>{const i=x.lastIndexOf(':');KBN[x.slice(i+1)]=
 const akt=a=>!a?t('a_0'):a[0]==='t'?'⌨ '+(KBN[a.slice(2)]||a.slice(2)):t('a_'+({'s:menu':'menu','s:pause':'pause','s:vor':'vor','s:maus':'smaus','s:kb':'kb'}[a]||a.replace('j:','')));
 const platzname=p=>p[0]==='g'?'Gamepad '+p.slice(1).toUpperCase():/^k\d+$/.test(p)?t('p_taste')+p.slice(1):/^\d$/.test(p)?t('p_taste')+p:t('p_'+p)==='p_'+p?p:t('p_'+p);
 /* Kurzhinweis zur Steuerung fuer freie und erkannte Spiele */
-const tippVon=s=>{const v=freiVon(s)||profilVon(s);if(!v||!v.tasteT)return null;const vm=(v.einst&&v.einst.modus)||'joy';return einstVon(s).modus===vm?el('p',{class:'tippbox'},v.tasteT[sprache()]):null;};
+// Abweichende Vorspaenne nur fuer bekannte Disketten, nicht fuer jeden gleichnamigen Titel.
+const startProfil=s=>{
+  const p=profilVon(s);
+  return p&&p.startT&&p.summe&&s.disks.some(d=>p.summe.includes(d.summe))?p:null;
+};
+const tippVon=s=>{
+  const v=freiVon(s)||profilVon(s);if(!v||!v.tasteT)return null;
+  const start=startProfil(s),vm=(v.einst&&v.einst.modus)||'joy';
+  if(!start&&einstVon(s).modus!==vm)return null;
+  return el('p',{class:'tippbox'},(start?start.startT:v.tasteT)[sprache()]);
+};
+function startTaste(s){
+  const p=startProfil(s);
+  if(!p||!p.startTaste)return null;
+  const code=Tasten.AMI[p.startTaste];
+  return b(p.startTaste,()=>{weiter();ST.tippen('t:'+code.toString(16));},'schnelltaste');
+}
 const karteVon=(s,m)=>{const o={},v=freiVon(s)||profilVon(s),vm=(v&&v.einst&&v.einst.modus)||'joy';for(const q of [Tasten.STD[m],STDK[m]||{},(m===vm&&v&&v.tasten)||{},(s.tasten&&s.tasten[m])||{}])Object.assign(o,q);return o;};
 const karteNeu=()=>{ST.alleLos();ST.karte=karteVon(S,einst.modus);ST.fest=0;ST.dauer=false;};
 async function belegung(s,z,wo){s=await W.hol('spiele',s.id);const m=einstVon(s).modus,k=karteVon(s,m);const ord=['up','down','left','right','ok','play','ff','rw','1','2','3','4','5','6','7','8','9','0'],alle=[...ord,...Object.keys(k).filter(x=>!ord.includes(x)&&x[0]!=='g'),...Object.keys(k).filter(x=>x[0]==='g')];
@@ -249,7 +327,7 @@ async function starte(s,stand){await sicher(async()=>{belegt=true;meldung(t('sta
   let hdf=null;if(hd){const q=await diskDaten(hd);if(!q)throw Error(t('spielWeg'));hdf={id:hd.id,daten:q};}
   const l=[];if(!stand)for(const d of floppies.slice(0,e.df1?2:1)){const q=await diskDaten(d);if(!q)throw Error(t('spielWeg'));l.push([q,d.id]);}
   const v=await Amiga.vorbereiten({kick,speicher:e.speicher,cpu:e.cpu,aga:!!e.aga,hdf,stand:stand&&stand.daten});
-  if(A)A.ende();A=null;ST=null;imSpiel=false;S=N;einst=e;
+  if(A)A.ende();A=null;ST=null;imSpiel=false;S=N;einst=e;autoGesichert=Promise.resolve(true);
   try{const neu=await new Amiga().bereit(v);if(stand){neu.df=stand.df;neu.nr=100;}else l.forEach(([d,id],i)=>neu.diskette(i,d,id));A=neu;}
   catch(x){S=null;weg();await spielseite(N).catch(()=>haupt());throw x;}
   const fr=freiVon(S);if(fr&&fr.turbo)A.turbo=an=>meldung(an?t('laedt'):'',0);
@@ -257,7 +335,9 @@ async function starte(s,stand){await sicher(async()=>{belegt=true;meldung(t('sta
   let arosFr=0,arosOk=false,arosRes=0,arosTipp=false;
   ST=new Tasten.Steuerung(A.M,einst,karteVon(S,einst.modus),sonder);gespielt=false;A.neu=()=>{if(!A.vor){gespielt=true;
     if(einst.kick==='aros'&&!arosTipp&&(++arosFr%60)===0){const ex=A.M._bu_peek(4)>>>0;if(ex>=0x400&&ex<0x600000)arosOk=true;else if(arosOk&&ex===0){arosOk=false;if(++arosRes>=2){arosTipp=true;guruMeldung(t('arosTipp'),10000);}}}}ST.bild();};
-  imSpiel=true;bild.style.display='block';A.passen(einst.bild);A.setCrt(einst.crt);
+  imSpiel=true;bild.style.display='block';A.rahmen=rahmen;
+  document.getElementById('modell').textContent=einst.aga?'1200':'500';
+  A.passen(einst.bild,0,spar);A.setCrt(einst.crt);
   S.zeit=Date.now();await W.setz('spiele',S.id,S);belegt=false;if(A.vor){meldung('');bootZeigen(S,einst,!!hdf);}else{bootAus();meldung(kick||stand||einst.kick==='aros'?(stand?'':t('tipp')):t('kickFehlt'),7000);}protokoll('START '+S.name+' df='+A.df+(hdf?' dh0':''));weiter();if(mitZeiger)meldung(t('zeiger'),12000);});}
 function weiter(){ui.className='leer';ui.textContent='';einpassen();tast=false;if(document.activeElement)document.activeElement.blur();ST.alleLos();Tasten.setSp2(!!einst.spieler2&&einst.modus!=='maus');A.los();}
 function sonder(a){if(a==='s:menu')menu();else if(a==='s:pause'){pausiert=true;ST.alleLos();A.halt();meldung(t('pause'),0);}else if(a==='s:vor')spulen();else if(a==='s:kb')senden();
@@ -265,36 +345,65 @@ function sonder(a){if(a==='s:menu')menu();else if(a==='s:pause'){pausiert=true;S
 function spulStopp(){A.schnell=false;A.vor=0;bootAus();meldung('');}
 function spulen(){ST.alleLos();A.vor=0;bootAus();A.schnell=true;meldung(t('vorAn'),0);}
 /* Beschriebene Disketten (Bestenlisten) und automatischen Spielstand auf dem Geraet behalten */
-let gesichert=Promise.resolve(),autoGesichert=Promise.resolve(),gespielt=false;const offen=new Map();
+let gesichert=Promise.resolve(),autoGesichert=Promise.resolve(true),gespielt=false;const offen=new Map();
 function sichern(){if(A&&A.M){for(const lw of [0,1]){const d=A.df[lw]&&A.beschrieben(lw);if(d)offen.set(A.df[lw],d);}const hd=A.hdfBeschrieben();if(hd)offen.set(A.hdfId,hd);}
   return offen.size?gesichert=gesichert.catch(()=>{}).then(async()=>{for(const [id,d] of [...offen]){await W.setz('dateien',id+':neu',d);if(offen.get(id)===d)offen.delete(id);protokoll('DISK gesichert '+id);}}):gesichert;}
-function autoSpeichern(){if(!imSpiel||!A||!A.M||!S||A.vor||!gespielt)return autoGesichert;gespielt=false;
-  let roh,vorschau;try{roh=Abbild.packen(A.M.HEAPU8);vorschau=A.vorschau();}catch(e){protokoll('FEHLER '+e);return autoGesichert;}
-  const id=S.id,df=A.df.slice(),x={kern:KERN,zeit:Date.now(),bild:vorschau};
-  return autoGesichert=autoGesichert.catch(()=>{}).then(async()=>{const d=await Zip.gz(roh);await W.setz('staende',id+':auto',Object.assign({df,daten:d},x));await W.setz('werte','zuletzt',Object.assign({id,nr:'auto'},x));protokoll('AUTOSTAND '+d.length);}).catch(e=>protokoll('FEHLER '+e));}
+function autoSpeichern(){
+  if(!imSpiel||!A||!A.M||!S||A.vor||!gespielt)return autoGesichert;
+  const kern=A,id=S.id,df=A.df.slice(),zeit=Date.now();
+  gespielt=false;
+  const fehler=e=>{
+    protokoll('FEHLER AUTOSTAND '+e);
+    if(A===kern){gespielt=true;meldung(t('spFehler'),8000);}
+    return false;
+  };
+  // Abbild sofort bei Pause/Home aufnehmen. Erst nach Abschluss der Transaktion freigeben.
+  let roh,bild;
+  try{roh=Abbild.packen(kern.M.HEAPU8);bild=kern.vorschau();}
+  catch(e){return autoGesichert=autoGesichert.then(()=>fehler(e));}
+  return autoGesichert=autoGesichert.then(async()=>{
+    const daten=await Zip.gz(roh);
+    await W.setz('staende',id+':auto',{kern:KERN,zeit,bild,df,daten},{id,nr:'auto',kern:KERN});
+    protokoll('AUTOSTAND '+daten.length);
+    return true;
+  }).catch(fehler);
+}
 function menu(wo){bootAus();A.halt();ST.alleLos();ST.dauer=false;Tasten.setSp2(false);sichern().catch(e=>{protokoll('FEHLER '+e);meldung(t('diskOffen'),7000);});const z=()=>weiter(),floppies=S.disks.filter(d=>!d.hdf);
-  zeige('ueber',z,[el('h2',{},S.name+' · '+t('menu')),tippVon(S),el('div',{class:'reihe'},b(t('m_weiter'),z,'haupt'),b(t('m_vor'),()=>{weiter();spulen();}),b(t('m_taste'),()=>senden()),einst.modus==='maus'?null:b(t('m_klick'),()=>{weiter();ST.klick=10;})),
+  zeige('ueber pause',z,[el('h2',{},S.name+' · '+t('menu')),tippVon(S),el('div',{class:'reihe'},b(t('m_weiter'),z,'haupt'),b(t('m_vor'),()=>{weiter();spulen();}),b(t('m_taste'),()=>senden()),einst.modus==='maus'?null:b(t('m_klick'),()=>{weiter();ST.klick=10;}),startTaste(S)),
     el('div',{class:'reihe'},b(t('m_sp'),()=>standwahl(S,true,()=>menu(t('m_sp')))),b(t('m_la'),()=>standwahl(S,false,()=>menu(t('m_la')))),floppies.length>1?b(t('m_disk'),()=>wechsel()):null),
     el('div',{class:'reihe'},b(t('m_modus')+': '+t(einst.modus),()=>{sonder('s:maus');menu(t('m_modus'));}),b(t('tastenB'),()=>belegung(S,()=>menu(t('tastenB')))),b(t('einstB'),()=>optionen(S,()=>menu(t('einstB'))))),
     el('div',{class:'reihe'},b(t('m_neu'),()=>frage(t('neuF'),()=>starte(S),()=>menu(t('m_neu')))),b(t('m_ende'),()=>frage(t('endeF'),()=>beenden(false),()=>menu(t('m_ende'))),'rot'),b(t('startB'),()=>frage(t('endeF'),()=>beenden(true),()=>menu(t('startB')))))],wo);}
-async function beenden(zuStart){autoSpeichern();try{await sichern();}catch(e){return frage(t('diskVerlust'),()=>{offen.clear();gesichert=Promise.resolve();schluss(zuStart);},()=>menu(zuStart?t('startB'):t('m_ende')));}schluss(zuStart);}
+async function beenden(zuStart){
+  if(belegt)return;
+  belegt=true;meldung(t('speichere'),0);
+  const zurPause=()=>menu(zuStart?t('startB'):t('m_ende'));
+  let diskOK=true,standOK=false;
+  try{
+    try{await sichern();}catch(e){diskOK=false;}
+    if(diskOK)standOK=await autoSpeichern();
+  }finally{belegt=false;meldung('');}
+  if(!diskOK)return frage(t('diskVerlust'),()=>{
+    offen.clear();gesichert=Promise.resolve();beenden(zuStart);
+  },zurPause);
+  if(!standOK)return frage(t('autoFehler'),()=>schluss(zuStart),zurPause);
+  schluss(zuStart);
+}
 function weg(){bootAus();A=null;ST=null;imSpiel=false;Tasten.setSp2(false);bild.style.display='none';lampe.style.display='none';meldung('');}
 function schluss(zuStart){const s=S;A.ende();weg();S=null;zuStart?haupt(s&&s.id):spielseite(s);}
 /* Tastatur ueber dem laufenden Spiel */
 function senden(){ST.alleLos();const z=()=>weiter();zeige('ueber unten',z,[tastatur(a=>ST.tippen(a),z)],'Space');einpassen();A.los();}
 function wechsel(){const z=()=>menu(t('m_disk')),floppies=S.disks.filter(d=>!d.hdf);zeige('ueber',z,[el('h2',{},t('m_disk')),el('p',{},t('diskTipp')),[0,1].map(lw=>[el('p',{style:'margin:8px 0 0'},t('lw')+' DF'+lw+':'),el('div',{class:'reihe'},floppies.map((d,i)=>b((A.df[lw]===d.id?'● ':'')+(i+1)+' · '+d.name.slice(0,46),()=>sicher(async()=>{await sichern().catch(()=>{});A.diskette(lw,await diskDaten(d),d.id);meldung(t('diskIn')+d.name);weiter();}))))]),el('div',{class:'reihe',style:'margin-top:8px'},b(t('zurueck'),z),startKnopf(()=>wechsel(),S&&S.id))]);}
-const staende=async s=>[await W.hol('staende',s.id+':0'),await W.hol('staende',s.id+':1'),await W.hol('staende',s.id+':2')];
 const zeitText=z=>new Date(z).toLocaleString(sprache()?'en-GB':'de-CH',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-async function standwahl(s,sp,z){await autoGesichert.catch(()=>{});const st=await staende(s),au=!sp&&await W.hol('staende',s.id+':auto'),l=au?[au,...st]:st,namen=au?[t('auto'),'1','2','3']:['1','2','3'];
+async function standwahl(s,sp,z){await autoGesichert;const {st,au:auto}=plaetze(s,await W.vorschauen(s.id)),au=!sp&&auto,l=au?[au,...st]:st,namen=au?[t('auto'),'1','2','3']:['1','2','3'];
   zeige(imSpiel?'ueber':'',z,[el('h2',{},t(sp?'m_sp':'m_la')),!sp&&!l.some(Boolean)?el('p',{},t('keinStand')):null,el('div',{class:'reihe stand'},l.map((x,i)=>{const nr=namen[i],e=b('',()=>sicher(async()=>{
       if(sp)return x?frage(t('ueberF',nr+' · '+zeitText(x.zeit)),()=>speichere(s,i),()=>standwahl(s,true,z)):speichere(s,i);
-      if(!x)return meldung(t('frei'));if(x.kern!==KERN)return meldung(t('alterStand'),6000);starte(s,x);}));
+      if(!x)return meldung(t('frei'));if(x.kern!==KERN)return meldung(t('alterStand'),6000);return ladeStand(s,x);}));
       if(x)e.append(el('img',{src:x.bild,alt:''}));e.append(nr+' · '+(x?zeitText(x.zeit):t('frei')));return e;})),b(t('zurueck'),z),startKnopf(()=>standwahl(s,sp,z),s.id)]);
   /* Speichern: erster freier Platz, sonst der aelteste. Laden: der juengste, der noch passt */
   const alt=f=>l.map((x,i)=>[x,i]).filter(([x])=>x&&f(x)).sort((x,y)=>y[0].zeit-x[0].zeit).map(x=>x[1]),da=alt(()=>true),frei=l.findIndex(x=>!x),i=sp?(frei>=0?frei:da[da.length-1]):[...alt(x=>x.kern===KERN),...da][0];
   if(i>0)fokus(ui.querySelectorAll('.stand button')[i]);}
 async function speichere(s,i){belegt=true;meldung(t('speichere'),0);await autoGesichert.catch(()=>{});await new Promise(r=>setTimeout(r,30));
-  try{const d=await A.einfrieren(),x={kern:KERN,zeit:Date.now(),bild:A.vorschau()};await W.setz('staende',s.id+':'+i,Object.assign({df:A.df.slice(),daten:d},x));await W.setz('werte','zuletzt',Object.assign({id:s.id,nr:i},x));gespielt=false;protokoll('STAND '+d.length);meldung(t('gesp'));}
+  try{const d=await A.einfrieren(),x={kern:KERN,zeit:Date.now(),bild:A.vorschau()};await W.setz('staende',s.id+':'+i,Object.assign({df:A.df.slice(),daten:d},x),{id:s.id,nr:i,kern:KERN});gespielt=false;autoGesichert=Promise.resolve(true);protokoll('STAND '+d.length);meldung(t('gesp'));}
   catch(er){protokoll('FEHLER '+er);meldung(t('spFehler'),6000);}belegt=false;menu(t('m_weiter'));}
 /* Echte A500/A1200-Gehaeuse-LEDs (POWER mit Audio-Filter-Dimmung + DRIVE mit Spur) & Chinon-Diskettenklackern im selben 250-ms-Takt */
 let lt='',letzteSpur=-1,letzterMotor=0,letztePwr=-1,pwrBis=0;
@@ -310,13 +419,18 @@ setInterval(()=>{const aktiv=imSpiel&&A&&A.laeuft&&A.M,m=aktiv?A.M._bu_motor():0
     lampe.textContent='';lampe.append(el('span',{class:'ledg'},'PWR',el('span',{class:pwr?'balken pwr':'balken pwr dim'})),
       el('span',{class:'ledg'},el('span',{class:m&4?'balken drv hd':m?'balken drv an':'balken drv'}),drvTxt));
     lampe.style.display='inline-flex';}},250);
-if(LOG)setInterval(()=>{if(!A||!A.laeuft)return;const s=A.stat,d=(performance.now()-s.t)/1000;protokoll(`fps=${(s.b/d).toFixed(1)} last=${(s.last/d/10).toFixed(0)}% leer=${s.leer} schnell=${A.schnell} ton=${(x=>x.st?`${x.st} schlange=${x.voll.toFixed(2)} uhr=${(x.uhr-performance.now()/1000).toFixed(2)} aus=${x.aus.toFixed(2)}/${x.basis.toFixed(2)} luecken=${x.luecken} stau=${s.stau|0}`:'-')(tonStand(A))} pc=${(A.M._bu_pc()>>>0).toString(16)}`);A.stat={b:0,last:0,leer:0,t:performance.now()};},5000);
+if(LOG)setInterval(()=>{if(!A||!A.laeuft)return;const s=A.stat,d=(performance.now()-s.t)/1000;
+  protokoll(`fps=${(s.b/d).toFixed(1)} draw=${(s.ausgaben/d).toFixed(1)} canvas=${bild.width}x${bild.height} last=${(s.last/d/10).toFixed(0)}% leer=${s.leer} schnell=${A.schnell} ton=${(x=>x.st?`${x.st} schlange=${x.voll.toFixed(2)} uhr=${(x.uhr-performance.now()/1000).toFixed(2)} aus=${x.aus.toFixed(2)}/${x.basis.toFixed(2)} luecken=${x.luecken} stau=${s.stau|0}`:'-')(tonStand(A))} pc=${(A.M._bu_pc()>>>0).toString(16)}`);
+  A.stat={b:0,ausgaben:0,last:0,leer:0,t:performance.now()};
+},5000);
 addEventListener('error',e=>protokoll('FEHLER '+e.message));addEventListener('unhandledrejection',e=>protokoll('FEHLER '+(e.reason&&e.reason.stack||e.reason)));
 window.__buu={get A(){return A;},get ST(){return ST;},get einst(){return einst;},get floppy(){return FLOPPY;},guru:guruMeldung,intro:bruuxerIntro};
 /* ---------- Anfang ---------- */
 sicher(async()=>{if(!window.WebAssembly||!window.DecompressionStream||!window.indexedDB)return zeige('',()=>{},[el('h1',{},'Buustar'),el('p',{},t('altBrowser'))]);
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});const sp=await W.hol('werte','sprache');if(sp!==undefined)sprache(sp);STDK=(await W.hol('werte','stdk'))||{};const cr=await W.hol('werte','crt');if(cr)CRTDEF=cr;const sw=await W.hol('werte','schwung');if(sw!==undefined)SCHWUNGDEF=sw;const fl=await W.hol('werte','floppy');if(fl!==undefined)FLOPPY=!!fl;
+  spar=!!(await W.hol('werte','spar'));
+  rahmen=(await W.hol('werte','rahmen'))!==false;
   if(await W.hol('werte','hinweis'))return haupt();
-  zeige('',()=>history.back(),[el('div',{class:'leiste'},el('h1',{},el('b',{},'Buustar')),el('span',{class:'syspill'},'Amiga 500 / 1200 · AROS')),
+  zeige('willkommen',()=>history.back(),[kopf(false),
     el('div',{class:'hinweiskarte'},el('h2',{},t('hinweisT')),el('p',{},t('hinweis')),el('p',{},t('hinweis2')),b(t('hinweisOk'),async()=>{await W.setz('werte','hinweis',Date.now());haupt();},'haupt'))]);});
 })();

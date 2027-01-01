@@ -15,13 +15,25 @@ const an=new Map();const letzter=new Map();let hoerer=()=>{};
 function druck(p,quelle,ein){let s=an.get(p);if(ein){if(!s)an.set(p,s=new Set());if(s.has(quelle))return;s.add(quelle);if(s.size===1){const n=performance.now(),v=letzter.get(p);letzter.set(p,[n,quelle]);hoerer(p,true,!!v&&v[1]!==quelle&&n-v[0]<220);}}
   else if(s&&s.delete(quelle)&&!s.size){an.delete(p);hoerer(p,false,false);}}
 /* Tasten der Fernbedienung (leeres e.code): Manche schicken nie ein keyup, Bruuxer meldet Wiederholungen mit repeat=false. Darum gilt je Taste:
-   ohne bekanntes keyup nach 0,6 s ohne Wiederholung los, mit bekanntem erst nach 1 s und nur, wenn keine andere Taste dazukam
-   (Android wiederholt nur die zuletzt gedrueckte). Eine Lang-Aktion braucht eine Wiederholung als Beweis. */
+   ohne bekanntes keyup nach 0,6 s ohne Wiederholung los, mit bekanntem nach 1 s.
+   Android wiederholt nur die zuletzt gedrueckte Taste. Eine nachweislich gehaltene
+   Richtung bekommt bei Kombinationen eine Nachfrist, niemals eine unbegrenzte Sperre. */
 const tk=new Map(),upKennt=new Set(),GEGEN={left:'right',right:'left',up:'down',down:'up'};let abgelaufen=false;
 function runter(p,e){const n=performance.now(),z=tk.get(p);if(z){z.z=n;z.w=true;}
   else{const g=tk.get(GEGEN[p]);if(g&&!g.code&&!e.code){tk.delete(GEGEN[p]);druck(GEGEN[p],'t',false);}for(const o of tk.values())o.allein=false;tk.set(p,{z:n,w:false,allein:true,code:!!e.code});}druck(p,'t',true);}
 function hoch(p){upKennt.add(p);tk.delete(p);druck(p,'t',false);}
-setInterval(()=>{const n=performance.now();for(const [p,z] of tk){if(z.code)continue;const g=!upKennt.has(p)?600:z.allein?1000:0;if(g&&n-z.z>g){tk.delete(p);abgelaufen=true;druck(p,'t',false);abgelaufen=false;}}},100);
+setInterval(()=>{
+  const n=performance.now();
+  for(const [p,z] of tk){
+    if(z.code)continue;
+    const kombi=GEGEN[p]&&z.w&&!z.allein;
+    const frist=kombi?2100:upKennt.has(p)?1000:600;
+    if(kombi&&[...tk.values()].some(o=>!o.code&&o.z>z.z))z.z=n;
+    if(n-z.z<=frist)continue;
+    tk.delete(p);abgelaufen=true;
+    try{druck(p,'t',false);}finally{abgelaufen=false;}
+  }
+},100);
 const langSicher=p=>{const z=tk.get(p);return !z||z.code||z.w;};
 const los=()=>{tk.clear();for(const p of [...an.keys()])for(const q of [...an.get(p)])druck(p,q,false);};
 addEventListener('blur',los);document.addEventListener('visibilitychange',()=>{if(document.hidden)los();});

@@ -1,5 +1,15 @@
 (function(){'use strict';
 const T={
+sofort:['Sofort spielbar','Ready to play'],
+gold:['Schatzsuche · Jump & Run','Treasure hunt · Platformer'],
+wurm:['Obstjagd · Arcade','Fruit chase · Arcade'],
+neuSpiel:['Neu beginnen','Start over'],
+autoNeu:['Neu beginnen? Beim nächsten automatischen Speichern wird dein bisheriger Auto-Stand ersetzt.','Start over? The next automatic save will replace your previous autosave.'],
+autoFehler:['Automatisches Speichern fehlgeschlagen. Trotzdem beenden und den Fortschritt verlieren?','Automatic save failed. Quit anyway and lose progress?'],
+e_spar:['TV-Leistungsmodus (alle Spiele)','TV performance mode (all games)'],
+e_rahmen:['Retro-Seitenrahmen (alle Spiele)','Retro side panels (all games)'],
+sparAn:['an · max. 960 × 720','on · max. 960 × 720'],
+sparAus:['aus · volle Auflösung','off · native resolution'],
 hinweisT:['Nur eigene, legale Spiele','Your own, legal games only'],
 hinweis:['Buustar enthält keine kommerziellen Spiele und keine Kickstart von Commodore. Unter «Freie Spiele» findest du Spiele, die ihr Urheber gratis anbietet. Sonst lädst du deine eigenen Dateien. Verwende nur Spiele, die du legal erworben hast oder die der Urheber freigegeben hat.','Buustar contains no commercial games and no Commodore Kickstart. Under “Free games” you find games that their authors offer for free. Otherwise you load your own files. Only use games that you acquired legally or that their author has released for free.'],
 hinweis2:['Deine Dateien bleiben auf diesem Gerät. Sie werden nirgendwohin hochgeladen.','Your files stay on this device. They are not uploaded anywhere.'],

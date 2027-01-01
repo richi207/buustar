@@ -1,7 +1,7 @@
 /* Ein laufender Amiga: Bild, Ton, Takt, Disketten, Spielstaende. */
 (function(){'use strict';
 const hol=async u=>{const r=await fetch(u);if(!r.ok)throw Error(u);return new Uint8Array(await r.arrayBuffer());};
-const c=document.getElementById('bild');let g,tw=0,ctx,gain,prog;
+const c=document.getElementById('bild'),rahmen=document.getElementById('gehaeuse');let g,tw=0,ctx,gain,prog;
 function gl(w,h){if(g&&!g.isContextLost()&&tw===w)return;g=c.getContext('webgl',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false});if(!g)throw Error('webgl');tw=w;
   const sh=(t,q)=>{const x=g.createShader(t);g.shaderSource(x,q);g.compileShader(x);return x;};prog=g.createProgram();
   g.attachShader(prog,sh(g.VERTEX_SHADER,'attribute vec2 p;varying highp vec2 v;uniform float zeilen;uniform vec2 quer;void main(){v=vec2(quer.x+(p.x*.5+.5)*quer.y,(.5-p.y*.5)*zeilen);gl_Position=vec4(p,0,1);}'));
@@ -49,8 +49,18 @@ class Amiga{
   setCrt(art){this.crtVal=art==='stark'?0.34:art==='fein'?0.18:0;if(g&&prog){g.uniform1f(g.getUniformLocation(prog,'crt'),this.crtVal);if(this.M)this.malen();}}
   async einfrieren(){return Zip.gz(Abbild.packen(this.M.HEAPU8));}
   /* Mehr als 256 Zeilen (Overscan): Bild etwas schmaler, damit die Pixel gleich bleiben */
-  passen(art,unten=0){this.wie=[art,unten];this.h=this.M._bu_sicht();this.b=this.M._bu_schau();this.li=this.M._bu_links();const W=innerWidth,H=innerHeight-unten,z=this.zeilen=art==='gross'?204:this.h,m=(art==='gross'?1:256/this.h)*this.b/320;let w=H*4/3*m,h=H;if(art==='breit')w=Math.min(W,H*16/9);if(w>W){h=h*W/w;w=W;}
-    const d=devicePixelRatio||1;c.style.width=w+'px';c.style.height=h+'px';c.style.top=H/2+'px';c.width=Math.round(w*d);c.height=Math.round(h*d);g.viewport(0,0,c.width,c.height);this.tb=0;this.malen();}
+  passen(art,unten=0,spar=false){this.wie=[art,unten,spar];this.h=this.M._bu_sicht();this.b=this.M._bu_schau();this.li=this.M._bu_links();const W=innerWidth,H=Math.max(1,innerHeight-unten),z=this.zeilen=art==='gross'?204:this.h,m=(art==='gross'?1:256/this.h)*this.b/320;let w=H*4/3*m,h=H;if(art==='breit')w=Math.min(W,H*16/9);if(w>W){h=h*W/w;w=W;}
+    // Nur die WebGL-Zeichenflaeche begrenzen. Seitenverhaeltnis, PAL-Takt und Ton bleiben gleich.
+    const d=spar?Math.min(devicePixelRatio||1,960/w,720/h):devicePixelRatio||1;
+    c.style.width=w+'px';c.style.height=h+'px';c.style.top=H/2+'px';
+    if(rahmen){
+      const seite=Math.floor((W-w)/2);
+      rahmen.hidden=!this.rahmen||unten>0||seite<85;
+      if(!rahmen.hidden)rahmen.style.setProperty('--rand',seite+'px');
+    }
+    const cw=Math.max(1,Math.round(w*d)),ch=Math.max(1,Math.round(h*d));
+    if(c.width!==cw)c.width=cw;if(c.height!==ch)c.height=ch;
+    g.viewport(0,0,c.width,c.height);this.tb=0;this.malen();}
   /* Aktueller Ausschnitt: ganze Zeilen (352 breit, bei hoher Aufloesung doppelt), meist 256 Zeilen, bei Zeilensprung 512. Quer beschneidet erst das Zeichnen: li, b */
   inhalt(){const M=this.M,f=M._bu_fein(),o=M._bu_oben(),h=M._bu_sicht();if(!f)return {p:(M._bu_pixel()>>1)+o*this.w,w:this.w,h};const k=M._bu_feinhoehe()/this.voll;return {p:(f>>1)+o*k*this.w*2,w:this.w*2,h:h*k};}
   malen(){if(this.wie&&(this.M._bu_sicht()!==this.h||this.M._bu_schau()!==this.b||this.M._bu_links()!==this.li))return this.passen(...this.wie);const i=this.inhalt();if(this.tb!==i.w||this.th!==i.h){this.tb=i.w;this.th=i.h;const u=n=>g.getUniformLocation(prog,n),z=this.zeilen||this.h;
@@ -79,16 +89,16 @@ class Amiga{
     if(ringGeht){if(!ring||ring.ctx!==ctx)ringAn();ringTeil(this.pos,k,(i,m,o)=>{ring.l.set(tl.subarray(o,o+m),i);ring.r.set(tr.subarray(o,o+m),i);});ringLeer(this.pos+k,R/2);}
     else{const b=ctx.createBuffer(2,k,R),q=ctx.createBufferSource();b.getChannelData(0).set(tl);b.getChannelData(1).set(tr);q.buffer=b;q.connect(gain);q.start((this.pos-.001)/R); /* knapp vor dem Wert, sonst rundet der Browser manchmal daneben */this.wartet.push([q,this.pos/R]);if(this.wartet.length>40)this.wartet.splice(0,20);}
     if(window.tonMess)tonMess(tl,this.pos/R-this.front,ctx.outputLatency||0);this.tonPruefen();this.pos+=k;}
-  los(){if(this.laeuft)return;this.laeuft=true;this.soll=performance.now();this.weg(0);this.versatz=[];this.ut=-1;tonAn();this.stat.t=performance.now();
+  los(){if(this.laeuft)return;this.laeuft=true;this.soll=performance.now();this.weg(0);this.versatz=[];this.ut=-1;tonAn();this.stat={b:0,ausgaben:0,last:0,leer:0,t:performance.now()};
     const tick=()=>{if(!this.laeuft)return;this.raf=requestAnimationFrame(tick);const a=performance.now();let z=0;
       /* turbo: langes Nachladen (Solid Gold) von selbst vorspulen, solange der Diskettenmotor laeuft */
       if(this.turbo){const m=this.M._bu_motor()&1;this.motor=m?(this.motor|0)+1:0;const an=this.motor>50;if(an!==!!this.eilig){this.eilig=an;if(!this.schnell)this.turbo(an);}}
       if(this.schnell||this.eilig){do{this.neu();this.M._bu_bild();z++;if(this.vor&&!--this.vor){this.schnell=false;this.fertig();break;}if(this.eilig&&!this.schnell&&!(this.M._bu_motor()&1))break;}while(performance.now()-a<13);this.soll=a;this.pos=0;}
       else{if(a-this.soll>200)this.soll=a-20;while(this.soll<=a&&z<4&&this.laeuft){this.neu();if(!this.laeuft)break;this.M._bu_bild();this.ton();this.soll+=20;z++;}}
-      if(z&&this.laeuft)this.malen();this.stat.b+=z;this.stat.last+=performance.now()-a;};
+      if(z&&this.laeuft){this.malen();this.stat.ausgaben++;}this.stat.b+=z;this.stat.last+=performance.now()-a;};
     this.raf=requestAnimationFrame(tick);}
   halt(){this.laeuft=false;cancelAnimationFrame(this.raf);if(ctx&&ctx.state==='running')ctx.suspend().catch(()=>{});}
-  ende(){this.halt();this.M=null;}
+  ende(){this.halt();if(rahmen)rahmen.hidden=true;this.M=null;}
 }
 window.Amiga=Amiga;window.tonAn=tonAn;
 /* Synthetisches Chinon-Diskettenklackern (16 ms Impuls, gecacht) + Stereo-Boing-Klang fuer das Menue-Intro */
